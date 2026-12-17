@@ -32,7 +32,7 @@ function tagMatches(t,st){if(!st)return true;const tag=STAG.get(t);if(nz(tag.lab
 const PRESET_KEYS=['goal','stumbles','stumbleGrade','stumbleUnit','axes','types','count','collection','level','quizMode','order','grade','units','morphs','rules','shape','point','weights','custom','counts','entranceKind'];
 const PRESETS={available:false,list:[]};
 async function loadPresets(){if(window.PUBLIC_SITE){PRESETS.available=false;return;}try{const r=await fetch('/api/presets',{cache:'no-store'});if(!r.ok)throw 0;PRESETS.list=(await r.json()).presets||[];PRESETS.available=true;}catch{PRESETS.available=false;}}
-const S={collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',paper:'A4',output:'both',space:'compact',set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
+const S={layout:'drill',collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',paper:'A4',output:'both',space:'compact',set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=window.GRAMMAR_ANSWER_RULES.normal;
 const strictNorm=window.GRAMMAR_ANSWER_RULES.strict;
@@ -553,7 +553,9 @@ function renderGuide(){
  $('#guide-print').onclick=()=>{prepareGuidePrint();window.print();};
  prepareGuidePrint();
 }
-function paperHeader(name,answer=false){return `<header class="print-heading"><h1>総合文法${answer?'　解答・解説':'　練習プリント'}</h1><p>${esc(name)} ／ テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span></div>`}</header>`;}
+function paperHeader(name,answer=false){
+ if(S.layout==='drill')return `<header class="print-heading d-head"><div class="d-band"><span class="d-band-label">${answer?'解答・解説':'英文法ドリル'}</span><span class="d-band-title">${esc(name)}</span></div><p class="d-meta">テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span><span class="score-box">点数<b></b>／${S.set.length}</span></div>`}</header>`;
+ return `<header class="print-heading"><h1>総合文法${answer?'　解答・解説':'　練習プリント'}</h1><p>${esc(name)} ／ テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span></div>`}</header>`;}
 // Keep necessary scenes, but omit teaching hints from worksheets and their preview.
 function paperContext(q){
  const context=q.context||'';
@@ -606,19 +608,66 @@ function paperQuestion(item,i,showInstr=true){const q=Q.get(item.qid),ctx=paperC
  if(ctx)read.unshift(readRow(/^[AB]:/.test(ctx)?'会話':q.sceneKind==='passage'?'文章':q.sceneKind==='situation'?'場面':'条件',`<p class="paper-context">${esc(ctx)}</p>${reply}`,'q-dialog'));
  return `<article class="paper-question qt-${esc(q.type)}" data-question-id="${esc(q.id)}">${showInstr?`<div class="paper-title"><span class="q-no">${i+1}.</span> ${esc(paperInstruction(q))}</div>`:`<div class="paper-title compact"><span class="q-no">${i+1}.</span></div>`}<div class="q-read">${read.join('')}</div>${write.length?`<div class="q-write">${write.join('')}</div>`:''}</article>`;
 }
-function paperAnswer(item,i){const q=Q.get(item.qid),v=q.triplet||q.tripletReference,answers=displayAnswers(q);return `<article class="paper-answer"><b>${i+1}. ${esc(q.triplet?q.en+' → '+q.answers.join(' → '):q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+q.answers[0])}</b><p class="answer-unit">単元：${esc(questionUnit(q))}</p>${pointMarkup(q,item,true)}<p>${esc(q.explanation)}</p>${explanationDetail(q,item,true)}${q.contextual?`<p>意味：${esc(q.ja)}</p>`:''}${q.type==='reorder_extra'?`<p>使わない語：${esc(q.extra)}</p>`:''}${q.type==='reorder_missing'?`<p>補った語：${esc(q.tokens[q.missingIndex])}</p>`:''}${q.type==='composition'?`<p>採点の観点：${esc((q.rubric||[]).join('／'))}。条件を満たし、意味の通る英文なら、解答例と違っても正解です。</p>`:q.manual?'<p>採点の観点：意味／時制・主語・否定／必要な語句。意味の合う別表現も認めます。</p>':''}${answers.length>1&&!v?`<p>${q.type==='composition'?'ほかの解答例':'別解'}：${answers.slice(1).map(esc).join(' ／ ')}</p>`:''}${v?`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`:(q.relatedVerbs||[]).map(id=>V.get(id)).filter(Boolean).slice(0,2).map(v=>`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`).join('')}</article>`;}
+function paperAnswer(item,i,label=`${i+1}.`){const q=Q.get(item.qid),v=q.triplet||q.tripletReference,answers=displayAnswers(q);return `<article class="paper-answer"><b>${esc(label)} ${esc(q.triplet?q.en+' → '+q.answers.join(' → '):q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+q.answers[0])}</b><p class="answer-unit">単元：${esc(questionUnit(q))}</p>${pointMarkup(q,item,true)}<p>${esc(q.explanation)}</p>${explanationDetail(q,item,true)}${q.contextual?`<p>意味：${esc(q.ja)}</p>`:''}${q.type==='reorder_extra'?`<p>使わない語：${esc(q.extra)}</p>`:''}${q.type==='reorder_missing'?`<p>補った語：${esc(q.tokens[q.missingIndex])}</p>`:''}${q.type==='composition'?`<p>採点の観点：${esc((q.rubric||[]).join('／'))}。条件を満たし、意味の通る英文なら、解答例と違っても正解です。</p>`:q.manual?'<p>採点の観点：意味／時制・主語・否定／必要な語句。意味の合う別表現も認めます。</p>':''}${answers.length>1&&!v?`<p>${q.type==='composition'?'ほかの解答例':'別解'}：${answers.slice(1).map(esc).join(' ／ ')}</p>`:''}${v?`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`:(q.relatedVerbs||[]).map(id=>V.get(id)).filter(Boolean).slice(0,2).map(v=>`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`).join('')}</article>`;}
 function compactForms(){return `<p class="paper-instruction">指定された形を書きなさい。同じ形になる場合も省略せずに書きます。3形では過去形・過去分詞の両方を書きます。</p><table class="compact-forms"><thead><tr><th>番号</th><th>変化</th><th>原形</th><th>答え（3形：過去形 → 過去分詞）</th></tr></thead><tbody>${S.set.map((item,i)=>{const q=Q.get(item.qid);return `<tr data-question-id="${esc(q.id)}"><td>${i+1}</td><td>${esc(q.triplet?'3形':q.formLabel)}${q.en==='be'&&(q.triplet||q.tripletReference)?'<small>過去形は was / were</small>':''}${q.en==='little'?'<small>量が少ない</small>':''}${q.en==='fish'?'<small>個体の数</small>':''}</td><td lang="en">${esc(q.en)}</td><td>${q.triplet?'<span class="two-slots"><i></i><b>→</b><i></i></span>':'<span class="single-slot"></span>'}</td></tr>`;}).join('')}</tbody></table>`;}
 // まとめて出すときは、見出しと指示文を1回だけ書き、各問は番号と問題だけにする（苦手な生徒でも読む量が少なくてすむように。2026-12-17）
 function sectionHeads(items){
- const grouped=S.order!=='mixed',step=isStep();let prevG='',prevI='',no=0;
- return items.map(item=>{const q=Q.get(item.qid),g=step?(STEPS[stepOf(q.type)]||[TYPES.get(q.type)])[0]:TYPES.get(q.type),ins=paperInstruction(q);let h='';
+ const step=isStep();
+ if(S.layout==='drill'){   // ドリル形式：指示文ごとに大問（1. 2. …）、その中の小問は (1) (2) …（参考：市販の演習プリント。2026-12-17）
+  let prevG='',prevI='',big=0,small=0,stepNo=0;
+  return items.map(item=>{const q=Q.get(item.qid),g=step?(STEPS[stepOf(q.type)]||[TYPES.get(q.type)])[0]:'',ins=drillInstruction(q);let h='';
+   if(step&&g!==prevG){stepNo++;h+=`<h2 class="paper-section">${`<span class="step-no">STEP ${stepNo}</span>`}${esc(g)}</h2>`;prevI='';}
+   if(ins!==prevI){big++;small=0;h+=`<div class="d-big"><span class="d-big-no">${big}.</span><span>${esc(ins)}</span></div>`;}
+   small++;prevG=g;prevI=ins;return {head:h,showInstr:false,label:`(${small})`,answerLabel:`${big}-(${small})`};});
+ }
+ const grouped=S.order!=='mixed';let prevG='',prevI='',no=0;
+ return items.map((item,i)=>{const q=Q.get(item.qid),g=step?(STEPS[stepOf(q.type)]||[TYPES.get(q.type)])[0]:TYPES.get(q.type),ins=paperInstruction(q);let h='';
   if(grouped&&g!==prevG){no++;h=`<h2 class="paper-section">${step?`<span class="step-no">STEP ${no}</span>`:''}${esc(g)}</h2>`;prevI='';}
   if(grouped&&ins!==prevI)h+=`<p class="paper-section-instruction">${esc(ins)}</p>`;
-  prevG=g;prevI=ins;return {head:h,showInstr:!grouped};});
+  prevG=g;prevI=ins;return {head:h,showInstr:!grouped,label:`${i+1}.`,answerLabel:`${i+1}.`};});
 }
+// ドリル形式の指示文（大問の見出し）。どの形式にも解答欄がある
+function drillInstruction(q){
+ const dialog=q.section==='entrance'||q.contextual,base=dialog?(q.sceneKind==='passage'?'文章に合うように':q.sceneKind==='situation'?'場面に合うように':'会話に合うように'):'日本語に合うように';
+ if(q.triplet||q.type==='word_form'||q.type==='fill_blank'||q.type==='composition')return paperInstruction(q).replace('、表に書きましょう','、解答欄に書きましょう');
+ if(q.type==='choice_inline')return q.exactForm?`${base}、（　）内から${q.context?.includes('元の形に戻し')?'短縮形を使わない':'短縮形の'}語句を選んで、解答欄に書きましょう。`:`${base}、（　）内から正しい語句を選んで、解答欄に書きましょう。`;
+ if(q.type==='en_to_ja')return '次の英文を日本語に直しましょう。';
+ if(q.type==='ja_to_en')return dialog?`${base}、日本語を英語に直しましょう。`:'次の日本語を英語に直しましょう。';
+ if(q.type==='rewrite')return '次の英文を、（　）内の指示にしたがって書きかえましょう。';
+ if(q.type==='reorder')return `${base}、（　）内の語句を並べかえて、英文を書きましょう。`;
+ if(q.type==='reorder_extra')return `${base}、（　）内の語句から不要な語を1つ除いて並べかえ、英文を書きましょう。`;
+ if(q.type==='reorder_missing')return `${base}、（　）内の語句に足りない語を1つ補って並べかえ、英文を書きましょう。`;
+ return paperInstruction(q);
+}
+const writeLine=(n=1,cls='')=>`<div class="d-write ${cls}">${'<span></span>'.repeat(n)}</div>`;
+function drillQuestion(item,label){const q=Q.get(item.qid),ctx=paperContext(q),dialog=q.section==='entrance'||q.contextual,who=dialog&&ctx?nextSpeaker(ctx):'';
+ const ja=dialog&&['choice_inline','fill_blank'].includes(q.type)?'':questionJapanese(q);
+ const en=html=>`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${html}</p>`,jp=t=>t?`<p class="d-ja">${esc(t)}</p>`:'';
+ const bank=toks=>`<span class="d-bank">( ${toks.map(esc).join(' / ')} )</span>`,slot=(l='')=>`<span class="d-slot">${l?`<small>${l}</small>`:''}</span>`;
+ let body='',side='';
+ if(q.triplet){body=`<p class="d-en">${esc(q.en)}<span class="d-ja-inline">（${esc(q.triplet.meaning)}${q.en==='be'?'・過去形は was / were の両方':''}）</span></p>`;side=`${slot('過去形')}${slot('過去分詞')}`;}
+ else if(q.type==='word_form'){body=(q.category==='some_any'?jp(questionJapanese(q)):'')+`<p class="d-en">${esc(q.en)}${q.formLabel?`<span class="d-ja-inline">（${esc(q.formLabel)}）</span>`:''}</p>`+(q.longForm?writeLine():'');if(!q.longForm)side=slot();}
+ else if(q.type==='choice_inline'){body=en(esc(q.prompt).replace(esc('(　　　)'),`( <span class="choice-set">${item.choices.map(esc).join(' / ')}</span> )`))+jp(ja);side=slot();}
+ else if(q.type==='fill_blank'){body=jp(ja)+en(blankMarkup(blankPrompt(q)));}
+ else if(q.type.startsWith('reorder')){body=(dialog?`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${bank(item.tokens)}</p>`:`<p class="d-ja">${esc(ja)}　${bank(item.tokens)}</p>`)+writeLine();if(q.type!=='reorder')side=slot(q.type==='reorder_extra'?'不要な語':'補った語');}
+ else if(q.type==='en_to_ja')body=en(esc(q.en))+writeLine(1,'ja');
+ else if(q.type==='rewrite')body=`<p class="d-en">${esc(q.en)}<span class="d-ja-inline">（${esc(q.instruction.replace(/しなさい。$|にしなさい。$/,m=>m==='にしなさい。'?'に':'').replace(/。$/,''))}）</span></p>`+writeLine();
+ else if(q.type==='composition')body=`<p class="d-ja d-strong">${esc(q.ja)}</p><ul class="d-conditions">${(q.conditions||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`+writeLine(3);
+ else body=(who?`<p class="d-ja"><span class="speaker">${who}:</span> ${esc(q.ja)}</p>`:jp(q.ja))+writeLine();
+ if(ctx)body=`<div class="d-context">${esc(ctx)}</div>`+body;
+ return `<article class="d-item qt-${esc(q.type)}" data-question-id="${esc(q.id)}"><span class="d-no">${label}</span><div class="d-body">${body}</div>${side?`<div class="d-side">${side}</div>`:''}</article>`;
+}
+// ドリル形式の解答ページの先頭：丸付け用に、答えだけを大問ごとに並べる
+function answerList(heads){
+ const short=(item)=>{const q=Q.get(item.qid);if(q.triplet)return q.answers.join(' → ');if(q.type==='fill_blank')return blankWords(q).join(' ');
+  let a=(q.type==='composition'?'（例）':'')+q.answers[0];if(q.type==='reorder_extra')a+=`（不要：${q.extra}）`;if(q.type==='reorder_missing')a+=`（補う：${q.tokens[q.missingIndex]}）`;return a;};
+ const groups=[];S.set.forEach((it,i)=>{const [big,small]=heads[i].answerLabel.split('-');let g=groups.find(x=>x.big===big);if(!g)groups.push(g={big,rows:[]});g.rows.push(`<span><b>${esc(small)}</b> ${esc(short(it))}</span>`);});
+ return `<div class="d-answer-list">${groups.map(g=>`<div class="d-answer-row"><span class="d-big-no">${esc(g.big)}</span><div>${g.rows.join('')}</div></div>`).join('')}</div>`;
+}
+function paperItem(item,i,h){return S.layout==='drill'?drillQuestion(item,h.label):paperQuestion(item,i,h.showInstr);}
 function printMarkup(){
  const heads=sectionHeads(S.set);
- const questionContent=S.set.map((item,i)=>heads[i].head+paperQuestion(item,i,heads[i].showInstr)).join('');return (S.output!=='answers'?`<section>${paperHeader(S.setTitle||title())}${S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}</section>`:'')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(S.setTitle||title(),true)}${S.set.map(paperAnswer).join('')}</section>`:'');}
+ const questionContent=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');return (S.output!=='answers'?`<section>${paperHeader(S.setTitle||title())}${S.layout!=='drill'&&S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}</section>`:'')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(S.setTitle||title(),true)}${S.layout==='drill'?answerList(heads):''}${S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');}
 function renderPreview(){
  main.innerHTML=heading('プリントを確認する',`${S.set.length}問。印刷画面で「PDFに保存」も選べます。`,'PRINT WORKBOOK')+`<div class="panel" style="margin-bottom:20px"><div class="print-settings"><label class="form-field">出力<select id="print-output"><option value="both" ${S.output==='both'?'selected':''}>問題と解答解説</option><option value="questions" ${S.output==='questions'?'selected':''}>問題のみ</option><option value="answers" ${S.output==='answers'?'selected':''}>解答解説のみ</option></select></label><label class="form-field">用紙<select id="paper"><option ${S.paper==='A4'?'selected':''}>A4</option><option ${S.paper==='B5'?'selected':''}>B5</option></select></label><label class="form-field">解答欄<select id="spacing"><option value="compact" ${S.space==='compact'?'selected':''}>小テスト用</option><option value="normal" ${S.space==='normal'?'selected':''}>標準</option><option value="wide" ${S.space==='wide'?'selected':''}>広め</option></select></label><button class="btn primary" id="print-now" ${!S.set.length?'disabled':''}>印刷・PDF保存</button></div><div class="actions"><button class="btn small" id="undo-edit" ${!S.editHistory.length?'disabled':''}>直前の編集を取り消す</button><button class="text-btn" id="preview-back">← 条件を変更</button><button class="text-btn" id="preview-practice" ${!S.set.length?'disabled':''}>この問題で画面練習</button></div><p class="note">問題ごとに除外・差し替えができます。試験練習の差し替えは同じ単元内で行い、除外した場合は配分が変わります。1問だけ残して印刷することもできます。解答は別ページになります。「小テスト用」では単語だけの変形問題を表にまとめ、A4・B5とも20問まで1枚に収まるようにします。英文を書く問題は解答欄を確保して改ページします。</p></div><div class="worksheet">${paperHeader(S.setTitle||title())}${S.set.map((item,i)=>`<div class="preview-actions"><span class="note">${i+1} · ${TYPES.get(Q.get(item.qid).type)}</span><div class="pill-row"><button class="btn small" data-replace="${i}">候補を見て差し替え</button><button class="btn small" data-remove="${i}">除外</button></div></div>${S.output==='answers'?paperAnswer(item,i):paperQuestion(item,i)}${S.output==='both'?`<details><summary>解答・解説を見る</summary>${paperAnswer(item,i)}</details>`:''}`).join('')}${!S.set.length?'<p class="empty">問題がありません。条件を変更して問題を選んでください。</p>':''}</div>`;
  $('#undo-edit').onclick=undoEdit;
@@ -661,7 +710,7 @@ render();
 loadPresets().then(()=>{if(['builder','home'].includes(S.view))render();});
 
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={sectionHeads,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 const mc=document.modelContext;
 if(mc?.registerTool){const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
  const tools=[

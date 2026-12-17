@@ -103,3 +103,69 @@
 .paper-section .step-no{display:inline-block;margin-right:.6em;padding:0 .45em;border-radius:3px;background:#333;color:#fff;font-size:.85em}
 .paper-section-instruction{margin:.2em 0 .5em;font-size:10.5pt;font-weight:700}
 .paper-question .paper-title.compact{margin-bottom:.1em}
+
+/* ドリル形式（2026-12-17）：大問ごとに指示文を1回、小問は (1) (2) … を1〜2行で。どの小問にも解答欄（書く線・右の枠）を付ける。
+   参考：市販の演習プリント（大問の番号＋指示、英文は明朝系、並べかえは「日本語。( 語 / 語 )」の1行） */
+.d-big{display:flex;gap:.45em;align-items:baseline;margin:14px 0 6px;font-weight:700;font-size:15px;line-height:1.5}
+.d-big-no{font-family:Arial,sans-serif;font-size:1.25em;font-weight:800;min-width:1.4em}
+.d-item{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;gap:4px 8px;align-items:start;padding:5px 0 7px 1.4em;break-inside:avoid;page-break-inside:avoid}
+.d-no{font-family:"Times New Roman",serif;font-size:15px;line-height:1.7;color:#222}
+.d-body{min-width:0}
+.d-body p{margin:0}
+.d-en{font-family:Century,"Century Schoolbook","Times New Roman",serif;font-size:17px;line-height:1.7;color:#111}
+.d-en .speaker{font-family:inherit}
+.d-ja{font-size:14px;line-height:1.7;color:#111}
+.d-en+.d-ja{font-size:12.5px;color:#444}
+.d-strong{font-weight:700}
+.d-ja-inline{font-family:"Hiragino Sans","Yu Gothic",sans-serif;font-size:13px;color:#333;margin-left:.6em}
+.d-bank{font-family:Century,"Century Schoolbook","Times New Roman",serif;font-size:16px;white-space:normal}
+.d-context{white-space:pre-line;font-family:Century,"Times New Roman",serif;font-size:15px;line-height:1.6;border:1px solid #999;border-radius:4px;padding:4px 8px;margin:0 0 4px}
+.d-conditions{margin:2px 0 0;padding-left:1.3em;font-size:13.5px;line-height:1.6}
+.d-write{display:grid;gap:0;margin:4px 0 0}
+.d-write span{display:block;height:30px;border-bottom:1px solid #333;position:relative}
+.d-write span::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dotted #9aa0a8}
+.d-write.ja span::before{display:none}
+.d-side{display:flex;gap:6px;align-items:flex-start;padding-top:2px}
+.d-slot{display:inline-flex;flex-direction:column;min-width:96px;height:32px;border:1px solid #333;border-radius:2px;position:relative}
+.d-slot small{position:absolute;top:-1px;left:3px;font-size:9px;color:#555;line-height:1.3}
+.d-item .blank-space{display:inline-block;min-width:5.2em;border-bottom:1px solid #111}
+.d-item .choice-set{white-space:normal}
+.score-box{display:inline-flex;align-items:center;gap:4px}
+.score-box b{display:inline-block;width:3.2em;height:1.5em;border:1px solid #333;margin-left:4px}
+@media print{
+  #print-root .d-big{font-size:11pt;margin:4.5mm 0 1.5mm}
+  #print-root .d-item{padding:1.2mm 0 2.2mm 4mm;grid-template-columns:9mm minmax(0,1fr) auto}
+  #print-root .d-no{font-size:10.5pt}
+  #print-root .d-en{font-size:12pt}
+  #print-root .d-ja{font-size:10.5pt}
+  #print-root .d-en+.d-ja{font-size:9pt}
+  #print-root .d-ja-inline{font-size:9pt}
+  #print-root .d-bank{font-size:11.5pt}
+  #print-root .d-context{font-size:10.5pt;border:.3mm solid #666}
+  #print-root .d-conditions{font-size:9.5pt}
+  #print-root .d-write span{height:9mm;border-bottom:.3mm solid #222}
+  #print-root .d-write span::before{border-top:.2mm dotted #888}
+  #print-root .d-slot{min-width:26mm;height:9mm;border:.3mm solid #222}
+  #print-root .d-slot small{font-size:6.5pt}
+  #print-root .d-item .blank-space{min-width:20mm;border-bottom:.35mm solid #111}
+  #print-root .score-box b{border:.3mm solid #222}
+}
+/* ドリル形式の見出し：黒い帯に「英文法ドリル」と題名 */
+.d-head{border-bottom:0!important}
+.d-band{display:flex;align-items:stretch;border:2px solid #111;border-radius:6px;overflow:hidden;margin:0 0 4px}
+.d-band-label{background:#111;color:#fff;font-weight:800;font-size:16px;padding:6px 14px;font-style:italic;letter-spacing:.04em;white-space:nowrap}
+.d-band-title{font-weight:700;font-size:17px;padding:6px 12px;align-self:center}
+.d-meta{margin:0 0 4px;font-size:11px;color:#555;text-align:right}
+@media print{
+  #print-root .d-band{border:.5mm solid #111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-root .d-band-label{font-size:12pt;padding:1.5mm 4mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print-root .d-band-title{font-size:12.5pt}
+  #print-root .d-meta{font-size:8pt}
+}
+/* ドリル形式の解答一覧（丸付け用） */
+.d-answer-list{border:1.5px solid #222;border-radius:4px;padding:6px 10px;margin:4px 0 12px;font-size:13px;line-height:1.6}
+.d-answer-row{display:grid;grid-template-columns:1.8em 1fr;gap:6px;padding:3px 0;border-bottom:1px dotted #aaa}
+.d-answer-row:last-child{border-bottom:0}
+.d-answer-row>div{display:flex;flex-wrap:wrap;gap:2px 18px}
+.d-answer-row b{font-weight:600;margin-right:3px}
+@media print{#print-root .d-answer-list{font-size:9.5pt;border:.4mm solid #222}}

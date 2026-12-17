@@ -6,7 +6,8 @@ const GE = window.GE, D = GE.D, Q = GE.Q;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const root = $('#studio'), legacy = $('#legacy');
-const PUBLIC = !!window.PUBLIC_SITE;   // 公開ページ（GitHub Pages）で開いているとき
+const PUBLIC = !!window.PUBLIC_SITE;
+try { const l = localStorage.getItem('grammar-print-layout'); if (l === 'drill' || l === 'card') GE.S.layout = l; } catch { /* 保存できないブラウザ */ }   // 公開ページ（GitHub Pages）で開いているとき
 const COUNTS = [10, 20, 30, 50];
 const GRADES = [['all', '全学年'], [1, '中1'], [2, '中2'], [3, '中3']];
 const STUMBLE_TYPES = D.types.filter(t => t.id !== 'word_form').map(t => t.id);
@@ -242,9 +243,9 @@ function renderPreview() {
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
   p.innerHTML = `<div class="st-pv-top"><div class="st-pv-title"><h2>${esc(st.title)}</h2><span>${n}問</span></div>${countSeg}</div>${notes.join('')}
     <div class="st-pv-tools"><button class="st-link" id="st-shuffle">別の問題にする</button><label class="st-toggle"><input type="checkbox" id="st-answers" ${st.showAnswers ? 'checked' : ''}> 解答も表示</label>${st.undo.length ? '<button class="st-link" id="st-undo">元に戻す</button>' : ''}</div>
-    <div class="st-sheet worksheet">${(heads => st.items.map((it, i) => `${heads[i].head}<div class="st-q"><div class="st-q-body">${GE.paperQuestion(it, i, heads[i].showInstr)}${st.showAnswers ? `<div class="st-q-answer">${GE.paperAnswer(it, i)}</div>` : ''}</div><div class="st-q-actions"><button data-st-replace="${i}" title="同じ条件の別の問題にする">差し替え</button><button data-st-remove="${i}" title="この問題を外す">外す</button></div></div>`).join(''))(GE.sectionHeads(st.items)) || '<p class="st-empty">問題がありません。条件を変えてください。</p>'}</div>
+    <div class="st-sheet worksheet">${(heads => st.items.map((it, i) => `${heads[i].head}<div class="st-q"><div class="st-q-body">${GE.paperItem(it, i, heads[i])}${st.showAnswers ? `<div class="st-q-answer">${GE.paperAnswer(it, i, heads[i].answerLabel)}</div>` : ''}</div><div class="st-q-actions"><button data-st-replace="${i}" title="同じ条件の別の問題にする">差し替え</button><button data-st-remove="${i}" title="この問題を外す">外す</button></div></div>`).join(''))(GE.sectionHeads(st.items)) || '<p class="st-empty">問題がありません。条件を変えてください。</p>'}</div>
     <div class="st-pv-bottom">
-      <div class="st-print-opts"><label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label><label>印刷する内容<select id="st-output"><option value="both" ${st.output === 'both' ? 'selected' : ''}>問題と解答</option><option value="questions" ${st.output === 'questions' ? 'selected' : ''}>問題だけ</option><option value="answers" ${st.output === 'answers' ? 'selected' : ''}>解答だけ</option></select></label></div>
+      <div class="st-print-opts"><label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label><label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label><label>印刷する内容<select id="st-output"><option value="both" ${st.output === 'both' ? 'selected' : ''}>問題と解答</option><option value="questions" ${st.output === 'questions' ? 'selected' : ''}>問題だけ</option><option value="answers" ${st.output === 'answers' ? 'selected' : ''}>解答だけ</option></select></label></div>
       <button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>
       <div class="st-secondary"><button id="st-practice" ${n ? '' : 'disabled'}>画面で解く</button>${st.api ? '<button id="st-save">条件を保存</button>' : ''}</div>
     </div>`;
@@ -257,6 +258,7 @@ function bindPreview() {
   $('#st-answers')?.addEventListener('change', e => { st.showAnswers = e.target.checked; renderPreview(); });
   $('#st-undo')?.addEventListener('click', () => { const last = st.undo.pop(); if (last) { st.items = last; renderPreview(); } });
   $('#st-avoid-off')?.addEventListener('click', () => { st.avoid = null; rebuild(); });
+  $('#st-layout')?.addEventListener('change', e => { GE.S.layout = e.target.value; try { localStorage.setItem('grammar-print-layout', GE.S.layout); } catch {} renderPreview(); });
   $('#st-paper')?.addEventListener('change', e => { st.paper = e.target.value; });
   $('#st-output')?.addEventListener('change', e => { st.output = e.target.value; });
   $('#st-print')?.addEventListener('click', printNow);
