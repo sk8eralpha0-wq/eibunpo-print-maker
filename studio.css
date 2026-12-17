@@ -233,3 +233,7 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-type-counts input{width:3.2em;font:inherit;padding:2px 4px;border:1px solid var(--st-line-strong);border-radius:5px;text-align:right}
 .st-type-counts small{font-size:12px}
 .st-type-total{margin-left:auto;font-weight:700}
+/* プリントの題名・印刷する内容（2026-12-17） */
+.st-title-field{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--st-muted);margin:0 0 10px}
+.st-title-field input{flex:1;min-width:0;font:inherit;font-size:14px;padding:6px 10px;border:1px solid var(--st-line-strong);border-radius:8px;color:var(--st-text)}
+.st-print-opts{flex-wrap:wrap;row-gap:8px}

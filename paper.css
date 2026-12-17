@@ -193,3 +193,4 @@
 }
 /* 右端の枠・点数欄が用紙の端で切れないよう、少し内側に寄せる */
 #print-root .d-page{box-sizing:border-box;padding:0 2.5mm 0 .5mm}
+.d-band-label{-webkit-print-color-adjust:exact;print-color-adjust:exact}

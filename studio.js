@@ -20,6 +20,7 @@ const st = {
   grade: 'all', stumbles: [], query: '', browse: 'grammar',
   unitGrade: 1, unit: null, rangeGrade: 1, range: [],
   count: 20, types: null, collection: null, order: null, seed: '100001',
+  printTitle: '',             // プリントの題名（先生が入れる。空欄なら題名なし）
   typeCounts: null,           // 形式ごとの問題数 {形式ID: 問題数}。null なら全体の問題数（10・20・30・50問）で選ぶ
   items: [], plan: null, title: '', undo: [], showAnswers: false, paper: 'A4', output: 'both',
   avoid: null,                // {label, families:Set} 前回と違う問題で
@@ -257,7 +258,8 @@ function renderPreview() {
     <div class="st-pv-tools"><button class="st-link" id="st-shuffle">別の問題にする</button><label class="st-toggle"><input type="checkbox" id="st-answers" ${st.showAnswers ? 'checked' : ''}> 解答も表示</label>${st.undo.length ? '<button class="st-link" id="st-undo">元に戻す</button>' : ''}</div>
     <div class="st-sheet worksheet">${(heads => st.items.map((it, i) => `${GE.S.layout === 'drill' && i > 0 && i % 10 === 0 ? `<div class="st-sheet-break">${i / 10 + 1}枚目（1枚10問）</div>` : ''}${heads[i].head}<div class="st-q"><div class="st-q-body">${GE.paperItem(it, i, heads[i])}${st.showAnswers ? `<div class="st-q-answer">${GE.paperAnswer(it, i, heads[i].answerLabel)}</div>` : ''}</div><div class="st-q-actions"><button data-st-replace="${i}" title="同じ条件の別の問題にする">差し替え</button><button data-st-remove="${i}" title="この問題を外す">外す</button></div></div>`).join(''))(GE.sectionHeads(st.items)) || '<p class="st-empty">問題がありません。条件を変えてください。</p>'}</div>
     <div class="st-pv-bottom">
-      <div class="st-print-opts"><label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label><label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label><label>印刷する内容<select id="st-output"><option value="both" ${st.output === 'both' ? 'selected' : ''}>問題と解答</option><option value="questions" ${st.output === 'questions' ? 'selected' : ''}>問題だけ</option><option value="answers" ${st.output === 'answers' ? 'selected' : ''}>解答だけ</option></select></label></div>
+      <label class="st-title-field">題名<input id="st-print-title" type="text" maxlength="40" placeholder="空欄なら題名を入れません" value="${esc(st.printTitle)}"></label>
+      <div class="st-print-opts"><label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label><label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label><label>印刷する内容<select id="st-output">${[['both', '問題と解答・解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題だけ'], ['answers', '解答・解説だけ'], ['answers_plain', '解答だけ（解説なし）']].map(([v, l]) => `<option value="${v}" ${st.output === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
       <button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>
       <div class="st-secondary"><button id="st-practice" ${n ? '' : 'disabled'}>画面で解く</button>${st.api ? '<button id="st-save">条件を保存</button>' : ''}</div>
     </div>`;
@@ -275,6 +277,7 @@ function bindPreview() {
   $('#st-layout')?.addEventListener('change', e => { GE.S.layout = e.target.value; try { localStorage.setItem('grammar-print-layout', GE.S.layout); } catch {} renderPreview(); });
   $('#st-paper')?.addEventListener('change', e => { st.paper = e.target.value; });
   $('#st-output')?.addEventListener('change', e => { st.output = e.target.value; });
+  $('#st-print-title')?.addEventListener('input', e => { st.printTitle = e.target.value; });
   $('#st-print')?.addEventListener('click', printNow);
   $('#st-practice')?.addEventListener('click', practiceNow);
   $('#st-save')?.addEventListener('click', savePreset);
@@ -298,7 +301,7 @@ function replaceItem(i) {
 // ---------- print / practice
 function printNow() {
   if (!st.items.length) return;
-  Object.assign(GE.S, { set: st.items, setTitle: st.title, paper: st.paper, output: st.output, seed: st.seed });
+  Object.assign(GE.S, { set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace('_plain', ''), answerDetail: !st.output.endsWith('_plain'), printTitle: st.printTitle.trim(), seed: st.seed });
   GE.setPrint(GE.printMarkup());
   window.print();
   saveHistory();
@@ -320,10 +323,11 @@ window.STUDIO = { returnFromPractice() { showStudio(); renderPreview(); } };
 $('#legacy-back').onclick = () => { GE.S.studioPractice = false; showStudio(); render(); if (isMake()) rebuild(); };
 
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, unitGrade: st.unitGrade, unit: st.unit, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, unitGrade: st.unitGrade, unit: st.unit, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim() });
 function restore(s) {
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'unitGrade', 'unit', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
   st.typeCounts = s.typeCounts ? { ...s.typeCounts } : null;
+  st.printTitle = s.printTitle || '';
   if (PUBLIC && st.view === 'review') st.view = 'stumble';
   countCache.key = '';
 }
@@ -392,7 +396,7 @@ function presetsMain() {
 }
 async function saveHistory() {
   if (!st.api) return;
-  try { st.history = (await api('POST', '/api/history', { title: st.title, qids: st.items.map(it => it.qid), items: st.items, seed: st.seed, paper: st.paper, state: snapshot() })).history; render(); }
+  try { st.history = (await api('POST', '/api/history', { title: st.printTitle.trim() || st.title, qids: st.items.map(it => it.qid), items: st.items, seed: st.seed, paper: st.paper, state: snapshot() })).history; render(); }
   catch (e) { GE.toast('印刷の記録を残せませんでした：' + e.message); }
 }
 async function deleteHistory(h) {
