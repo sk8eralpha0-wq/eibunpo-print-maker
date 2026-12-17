@@ -1,0 +1,74 @@
+/* Ver.2 prototype additions: stumble-first builder, practice points. Uses Ver.1 tokens from style.css. */
+.practice-modes{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.mode-card[data-mode="stumble"]{border-color:var(--blue)}
+.mode-card[data-mode="stumble"] b::after{content:"Ver.2";font-size:11px;font-weight:700;margin-left:8px;padding:2px 6px;border-radius:5px;background:var(--accent);color:var(--ink);vertical-align:middle}
+
+.chip-row{display:flex;flex-wrap:wrap;gap:8px}
+.stumble-chip{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--blue);border-radius:999px;background:var(--soft);color:var(--ink);font-size:14px;cursor:pointer}
+.stumble-chip span{font-size:16px;line-height:1;color:var(--muted)}
+.stumble-chip:hover span,.stumble-chip:focus-visible span{color:var(--bad)}
+
+.stumble-units{display:grid;gap:8px;margin-top:6px}
+.stumble-unit{border:1px solid var(--line);border-radius:10px;background:var(--paper)}
+.stumble-unit>summary{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;cursor:pointer;font-weight:700;list-style:none}
+.stumble-unit>summary::-webkit-details-marker{display:none}
+.stumble-unit>summary::before{content:"▸";color:var(--muted);margin-right:6px;transition:transform .15s}
+.stumble-unit[open]>summary::before{transform:rotate(90deg)}
+.stumble-unit>summary span{flex:1}
+.stumble-unit>summary small{font-weight:400;color:var(--muted)}
+.stumble-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:0 12px 12px}
+.stumble-option{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px;min-height:49px;cursor:pointer;color:var(--ink)}
+.stumble-option small{white-space:nowrap;color:var(--muted);font-size:12px}
+.stumble-option.selected{border-color:var(--blue);background:var(--soft);box-shadow:inset 3px 0 var(--blue)}
+.stumble-option.selected small::before{content:"✓ ";color:var(--blue);font-weight:700}
+.stumble-option:disabled{opacity:.55;cursor:not-allowed}
+
+.axis-option{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-size:14px;cursor:pointer;min-height:44px}
+.axis-option:has(input:checked){border-color:var(--blue);background:var(--soft)}
+
+.alloc-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px}
+.alloc-table caption{text-align:left;margin-bottom:4px}
+.alloc-table th{text-align:left;font-weight:400;padding:4px 6px 4px 0;border-bottom:1px solid var(--line)}
+.alloc-table td{text-align:right;white-space:nowrap;padding:4px 0;border-bottom:1px solid var(--line)}
+
+.practice-point{margin:10px 0;padding:10px 12px;border-left:3px solid var(--blue);background:var(--soft);border-radius:0 8px 8px 0}
+.practice-point .point-label{display:block;font-size:12px;font-weight:700;color:var(--blue);margin-bottom:4px}
+.practice-point ul{margin:0;padding-left:18px}
+.practice-point li{margin:2px 0}
+.practice-point .note{margin:6px 0 0}
+.tag-id{color:var(--muted);font-size:11px}
+
+@media(max-width:540px){
+ .stumble-list{grid-template-columns:1fr}
+ .practice-modes{grid-template-columns:1fr 1fr}
+}
+@media print{
+ .practice-point{background:none;border-left:2px solid #000;padding:4px 8px}
+ .practice-point .point-label{color:#000}
+}
+
+/* printed answer sheets: one compact line per question */
+.practice-point-line{font-size:12px;color:var(--blue);margin:2px 0}
+@media print{#print-root .practice-point-line{font-size:8.5pt;color:#111;margin:1px 0}}
+
+/* desktop: saved conditions, browse tabs, textbook-unit view */
+.preset-box{display:grid;gap:8px}
+.preset-row{display:flex;gap:8px;align-items:center}
+.preset-row select{flex:1;min-width:0}
+.browse-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px}
+.book-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:0 14px 8px}
+
+/* desktop: simple start screen and simple flows */
+.home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:20px}
+.home-card{text-align:left;padding:28px 26px;border:2px solid var(--line);border-radius:16px;background:white;cursor:pointer;min-height:150px;color:var(--ink)}
+.home-card:hover,.home-card:focus-visible{border-color:var(--blue);background:var(--soft)}
+.home-card b{display:block;font-size:24px;margin-bottom:10px}
+.home-card span{display:block;font-size:15px;color:var(--muted);line-height:1.6}
+.home-presets h2{margin-top:0}
+.home-preset-list{display:flex;flex-wrap:wrap;gap:10px}
+.home-more{margin-top:18px}
+.back-row{margin:0 0 12px}
+.easy-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.easy-layout .unit-grid{margin-top:8px}
+@media(max-width:850px){.home-grid,.easy-layout{grid-template-columns:1fr}}
+.composition-conditions{margin:0;padding-left:1.3em}.composition-conditions li{margin:2px 0}

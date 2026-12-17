@@ -1,0 +1,105 @@
+/* プリントの問題（画面のプレビューと印刷の両方）。
+   ① やること（番号＋指示） → ② 読むもの（「日本語」「英文」などのラベル付き） → ③ 書くところ（枠で囲んだ解答欄）
+   解答欄の線は背景ではなく枠線で描く（ブラウザの印刷では背景が出ないため）。 */
+.paper-question .paper-title{display:flex;gap:.35em;align-items:baseline;font-weight:700;line-height:1.5}
+.paper-question .q-no{flex:none;min-width:1.9em}
+.q-read{display:grid;gap:5px;margin:7px 0 0;padding-left:1.9em}
+.q-row{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:10px;align-items:start}
+.q-label{display:block;font-size:11px;font-weight:600;color:#3d4757;border:1px solid #9aa3b0;border-radius:4px;text-align:center;line-height:1.6;white-space:nowrap;margin-top:4px;font-family:"Hiragino Sans","Yu Gothic",sans-serif}
+.q-body{min-width:0}
+.q-body p{margin:0}
+.paper-question .ja-prompt{font-size:15px;line-height:1.7;color:#111;margin:0}
+.paper-question .prompt{font-family:Arial,"Helvetica Neue",sans-serif;font-size:18px;line-height:1.75;color:#111;margin:0}
+.paper-question .q-strong{font-weight:700}
+.paper-question .q-note{margin:2px 0 0 calc(4.6em + 10px);font-size:13px}
+.q-dialog .paper-context{border-left:0;padding-left:0;margin:0;font-size:15px;line-height:1.7}
+.q-line{margin:0}
+.q-line .speaker{font-family:Arial,sans-serif;font-size:15px;color:#111}
+.q-line .prompt{display:inline}
+.q-dialog .q-line{font-family:Arial,sans-serif;font-size:15px;line-height:1.75}
+.blank-space{display:inline-block;min-width:5.5em;border-bottom:1.5px solid #111;line-height:1.2}
+.choice-set{letter-spacing:.01em}
+.choice-set .sep,.word-bank .sep{color:#666}
+.word-bank{display:inline-block;border:1px dashed #8a93a1;border-radius:4px;padding:1px 8px}
+.paper-question .arrow{margin:0 .7em;color:#444}
+.write-slot{display:inline-block;min-width:9em;height:1.45em;border-bottom:1.5px solid #111;vertical-align:bottom}
+.q-write{margin:8px 0 0 calc(1.9em + 4.6em + 10px);display:grid;gap:6px}
+.answer-box{position:relative;border:1.2px solid #3d4757;border-radius:5px;padding:4px 10px 3px;margin-top:7px}
+.answer-box .answer-label{position:absolute;top:-.8em;left:8px;background:#fff;padding:0 4px;line-height:1.4}
+.answer-box .answer-label,.answer-inline .answer-label{font-size:11px;font-weight:600;color:#3d4757;font-family:"Hiragino Sans","Yu Gothic",sans-serif}
+.answer-box .answer-lines{background:none;height:54px;margin:0;position:relative;border-bottom:1px solid #8a93a1}
+.answer-box .answer-lines::before{content:"";position:absolute;left:0;right:0;top:26px;border-top:1px solid #8a93a1}
+.answer-box .answer-lines.wide{height:81px}
+.answer-box .answer-lines.wide::after{content:"";position:absolute;left:0;right:0;top:53px;border-top:1px solid #8a93a1}
+.answer-inline{display:flex;align-items:flex-end;gap:10px}
+.paper-question .paper-triplet{margin:0}
+.paper-question .paper-triplet .write-slot{min-width:80%}
+
+@media (max-width:560px){
+  .q-read{padding-left:0}
+  .q-row{grid-template-columns:1fr;gap:2px}
+  .q-label{justify-self:start;padding:0 6px}
+  .q-write{margin-left:0}
+  .paper-question .q-note{margin-left:0}
+}
+
+@media print{
+  #print-root .paper-question{margin:0 0 5mm;padding:0 0 3.5mm;border-bottom:.3mm solid #c9ced6}
+  #print-root .paper-title{font-size:10.5pt;margin:0}
+  #print-root .q-read{gap:1.2mm;margin-top:1.8mm}
+  #print-root .q-label{font-size:7.5pt;border-color:#666;color:#222}
+  #print-root .ja-prompt{font-size:11pt;margin:0}
+  #print-root .prompt{font-size:12.5pt;line-height:1.75;margin:0}
+  #print-root .q-dialog .paper-context,#print-root .q-dialog .q-line{font-size:11.5pt}
+  #print-root .q-line .speaker{font-size:11pt}
+  #print-root .q-write{margin-top:3mm;gap:2mm}
+  #print-root .answer-box{padding:1.2mm 3mm .8mm;margin-top:1.5mm}
+  #print-root .answer-box{border:.35mm solid #333}
+  #print-root .answer-box .answer-label,#print-root .answer-inline .answer-label{font-size:7.5pt;color:#222}
+  #print-root .answer-box .answer-lines{height:15mm;border-bottom:.25mm solid #777}
+  #print-root .answer-box .answer-lines::before{top:7.5mm;border-top:.25mm solid #777}
+  #print-root .answer-box .answer-lines.wide{height:22.5mm}
+  #print-root .answer-box .answer-lines.wide::after{top:15mm;border-top:.25mm solid #777}
+  #print-root .blank-space,#print-root .write-slot{border-bottom:.4mm solid #111}
+  #print-root .blank-space{min-width:20mm}
+  #print-root .write-slot{min-width:32mm;height:7mm}
+  #print-root.compact-print .answer-box .answer-lines{height:12mm;background:none}
+  #print-root.compact-print .answer-box .answer-lines::before{top:6mm}
+}
+
+/* 画面で解く問題：読むものにラベルを付け、日本語も本文と同じ濃さで見せる */
+.screen-read{display:grid;gap:10px;margin:14px 0 18px}
+.sq-row{display:grid;grid-template-columns:4.8em minmax(0,1fr);gap:12px;align-items:start}
+.sq-label{display:block;font-size:12px;font-weight:600;color:#3d4757;background:#eef1f5;border-radius:6px;text-align:center;line-height:1.9;margin-top:5px;white-space:nowrap}
+.sq-body{min-width:0}
+.sq-body p{margin:0}
+.sq-ja{font-size:18px;line-height:1.7;color:var(--ink,#192b50)}
+.sq-strong{font-weight:700}
+.sq-body .question-sentence{margin:0}
+.sq-dialog{white-space:pre-line;font-family:Arial,"Helvetica Neue",sans-serif;font-size:18px;line-height:1.7;color:var(--ink,#192b50)}
+.sq-row.question-context{background:none;border:0;padding:0}
+.sq-row.question-context .sq-label{background:#e8eefc;color:#2d5bd0}
+.sq-reply{margin-top:6px!important;font-size:24px!important}
+.sq-reply .speaker{font-size:.8em;color:#59667c;margin-right:.2em}
+.screen-answer-area{border-top:1px dashed #d4dae3;padding-top:14px}
+.screen-answer-area>.answer-label{font-size:13px;font-weight:600;color:#3d4757;margin:0 0 8px}
+@media (max-width:560px){
+  .sq-row{grid-template-columns:1fr;gap:3px}
+  .sq-label{justify-self:start;padding:0 8px;margin-top:0}
+}
+
+/* 右側のプレビューのように狭い枠の中では、ラベルと字下げを小さくする */
+.st-sheet{container-type:inline-size}
+@container (max-width:560px){
+  .q-read{padding-left:0}
+  .q-row{grid-template-columns:3.6em minmax(0,1fr);gap:6px}
+  .q-label{font-size:10px}
+  .q-write{margin-left:0}
+  .paper-question .q-note{margin-left:0}
+}
+.composition-conditions{margin:0;padding-left:1.3em}.composition-conditions li{margin:1px 0}
+/* 形式ごと・ステップアップ：見出しの下に指示文を1回だけ書く（2026-12-17） */
+.paper-section{font-size:12pt;margin:1.1em 0 .25em;padding:.15em .4em;border-left:4px solid #333;background:#f2f2f2}
+.paper-section .step-no{display:inline-block;margin-right:.6em;padding:0 .45em;border-radius:3px;background:#333;color:#fff;font-size:.85em}
+.paper-section-instruction{margin:.2em 0 .5em;font-size:10.5pt;font-weight:700}
+.paper-question .paper-title.compact{margin-bottom:.1em}
