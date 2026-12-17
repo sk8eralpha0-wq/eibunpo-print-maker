@@ -20,6 +20,7 @@ const st = {
   grade: 'all', stumbles: [], query: '', browse: 'grammar',
   unitGrade: 1, unit: null, rangeGrade: 1, range: [],
   count: 20, types: null, collection: null, order: null, seed: '100001',
+  typeCounts: null,           // 形式ごとの問題数 {形式ID: 問題数}。null なら全体の問題数（10・20・30・50問）で選ぶ
   items: [], plan: null, title: '', undo: [], showAnswers: false, paper: 'A4', output: 'both',
   avoid: null,                // {label, families:Set} 前回と違う問題で
   fixed: false,               // 記録から開いたプリント（条件を変えるまで作り直さない）
@@ -28,6 +29,14 @@ const st = {
   rv: { scope: 'added', tag: '', status: 'todo', query: '', limit: 100, cur: null, phoneOpen: false },
   phone: null,                // スマホでチェック {on, running, url, error}
 };
+const isStepOrder = () => st.order === 'step' || st.order === 'stepSame';
+const customOn = () => !!st.typeCounts && !isStepOrder();
+const typeCount = t => st.typeCounts?.[t] ?? 5;
+const customTotal = () => typesFor(st.view).reduce((n, t) => n + typeCount(t), 0);
+function startCustom() {   // 今の問題数を、選んでいる形式に均等に分けて始める
+  const ts = typesFor(st.view), base = Math.floor(st.count / ts.length), rest = st.count % ts.length;
+  st.typeCounts = Object.fromEntries(ts.map((t, i) => [t, base + (i < rest ? 1 : 0)]));
+}
 const hasSide = () => isMake() || st.view === 'review';
 const isMake = () => ['stumble', 'unit', 'range'].includes(st.view);
 const typesFor = mode => st.types || (mode === 'stumble' ? STUMBLE_TYPES : UNIT_TYPES);
@@ -53,7 +62,9 @@ function applyToEngine() {
   S.types = [...typesFor(mode)];
   S.collection = collectionFor(mode);
   S.order = st.order || 'format';   // 2026-12-17：どの画面も既定は形式ごと
-  S.count = st.count; S.custom = false; S.seed = st.seed;
+  S.count = st.count; S.seed = st.seed;
+  S.custom = customOn();
+  if (S.custom) S.counts = Object.fromEntries(D.types.map(t => [t.id, S.types.includes(t.id) ? typeCount(t.id) : 0]));
   S.avoidFamilies = st.avoid ? st.avoid.families : null;
   S.quizMode = 'practice';
 }
@@ -229,10 +240,11 @@ function toggle(a, v) { const i = a.indexOf(v); if (i < 0) a.push(v); else a.spl
 function renderPreview() {
   const p = $('#st-preview'); if (!p || !isMake()) return;
   const n = st.items.length, plan = st.plan;
-  const stepOn = st.order === 'step' || st.order === 'stepSame';
-  const countSeg = stepOn ? `<div class="st-count-note">各段10問${plan?.steps ? `（${plan.steps}段・計${plan.steps * 10}問）` : ''}</div>` : `<div class="st-seg st-count" role="group" aria-label="問題数">${COUNTS.map(c => `<button class="${st.count === c ? 'on' : ''}" data-st-count="${c}" aria-pressed="${st.count === c}">${c}問</button>`).join('')}</div>`;
+  const stepOn = isStepOrder(), custom = customOn();
+  const typeRow = custom ? `<div class="st-type-counts" role="group" aria-label="形式ごとの問題数">${typesFor(st.view).map(t => { const want = typeCount(t), got = plan?.got?.[t]; const short = hasSelection() && !st.fixed && got !== undefined && got < want; return `<label class="${short ? 'short' : ''}"><span>${esc(D.types.find(x => x.id === t).label)}</span><input type="number" min="0" max="50" inputmode="numeric" data-st-tcount="${t}" value="${want}">問${short ? `<small>（${got}問まで）</small>` : ''}</label>`; }).join('')}<span class="st-type-total">計${customTotal()}問</span></div>` : '';
+  const countSeg = stepOn ? `<div class="st-count-note">各段10問${plan?.steps ? `（${plan.steps}段・計${plan.steps * 10}問）` : ''}</div>` : `<div class="st-seg st-count" role="group" aria-label="問題数">${COUNTS.map(c => `<button class="${!custom && st.count === c ? 'on' : ''}" data-st-count="${c}" aria-pressed="${!custom && st.count === c}">${c}問</button>`).join('')}<button class="${custom ? 'on' : ''}" id="st-custom" aria-pressed="${custom}" title="問題形式ごとに問題数を決める">形式ごと</button></div>`;
   if (!hasSelection()) {
-    p.innerHTML = `<div class="st-pv-top"><h2>プリント</h2>${countSeg}</div><div class="st-pv-empty"><p>${st.view === 'stumble' ? 'つまずき' : st.view === 'unit' ? '単元' : '範囲の単元'}を選ぶと、<br>ここにプリントができます。</p></div>`;
+    p.innerHTML = `<div class="st-pv-top"><h2>プリント</h2>${countSeg}</div>${typeRow}<div class="st-pv-empty"><p>${st.view === 'stumble' ? 'つまずき' : st.view === 'unit' ? '単元' : '範囲の単元'}を選ぶと、<br>ここにプリントができます。</p></div>`;
     bindPreview(); return;
   }
   const notes = [];
@@ -241,7 +253,7 @@ function renderPreview() {
   if (st.view === 'stumble' && plan?.perTag && st.stumbles.length > 1 && !st.fixed) notes.push(`<p class="st-meta">${st.stumbles.map(t => `${esc(GE.tagName(t))} ${plan.perTag[t] ?? 0}問`).join('　')}</p>`);
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
-  p.innerHTML = `<div class="st-pv-top"><div class="st-pv-title"><h2>${esc(st.title)}</h2><span>${n}問</span></div>${countSeg}</div>${notes.join('')}
+  p.innerHTML = `<div class="st-pv-top"><div class="st-pv-title"><h2>${esc(st.title)}</h2><span>${n}問</span></div>${countSeg}</div>${typeRow}${notes.join('')}
     <div class="st-pv-tools"><button class="st-link" id="st-shuffle">別の問題にする</button><label class="st-toggle"><input type="checkbox" id="st-answers" ${st.showAnswers ? 'checked' : ''}> 解答も表示</label>${st.undo.length ? '<button class="st-link" id="st-undo">元に戻す</button>' : ''}</div>
     <div class="st-sheet worksheet">${(heads => st.items.map((it, i) => `${GE.S.layout === 'drill' && i > 0 && i % 10 === 0 ? `<div class="st-sheet-break">${i / 10 + 1}枚目（1枚10問）</div>` : ''}${heads[i].head}<div class="st-q"><div class="st-q-body">${GE.paperItem(it, i, heads[i])}${st.showAnswers ? `<div class="st-q-answer">${GE.paperAnswer(it, i, heads[i].answerLabel)}</div>` : ''}</div><div class="st-q-actions"><button data-st-replace="${i}" title="同じ条件の別の問題にする">差し替え</button><button data-st-remove="${i}" title="この問題を外す">外す</button></div></div>`).join(''))(GE.sectionHeads(st.items)) || '<p class="st-empty">問題がありません。条件を変えてください。</p>'}</div>
     <div class="st-pv-bottom">
@@ -253,7 +265,9 @@ function renderPreview() {
 }
 function bindPreview() {
   const p = $('#st-preview');
-  p.querySelectorAll('[data-st-count]').forEach(b => b.onclick = () => { st.count = Number(b.dataset.stCount); rebuild(); });
+  p.querySelectorAll('[data-st-count]').forEach(b => b.onclick = () => { st.count = Number(b.dataset.stCount); st.typeCounts = null; rebuild(); });
+  $('#st-custom')?.addEventListener('click', () => { if (!st.typeCounts) startCustom(); rebuild(); });
+  p.querySelectorAll('[data-st-tcount]').forEach(b => b.onchange = () => { st.typeCounts = { ...st.typeCounts, [b.dataset.stTcount]: Math.max(0, Math.min(50, Math.floor(Number(b.value) || 0))) }; rebuild(); });
   $('#st-shuffle')?.addEventListener('click', () => { st.seed = String(Math.floor(Math.random() * 900000 + 100000)); rebuild(); });
   $('#st-answers')?.addEventListener('change', e => { st.showAnswers = e.target.checked; renderPreview(); });
   $('#st-undo')?.addEventListener('click', () => { const last = st.undo.pop(); if (last) { st.items = last; renderPreview(); } });
@@ -306,9 +320,10 @@ window.STUDIO = { returnFromPractice() { showStudio(); renderPreview(); } };
 $('#legacy-back').onclick = () => { GE.S.studioPractice = false; showStudio(); render(); if (isMake()) rebuild(); };
 
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, unitGrade: st.unitGrade, unit: st.unit, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, unitGrade: st.unitGrade, unit: st.unit, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null });
 function restore(s) {
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'unitGrade', 'unit', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
+  st.typeCounts = s.typeCounts ? { ...s.typeCounts } : null;
   if (PUBLIC && st.view === 'review') st.view = 'stumble';
   countCache.key = '';
 }
@@ -373,7 +388,7 @@ function presetSummary(s) {
 }
 function presetsMain() {
   if (!st.api) return head('保存した条件', 'このMacのアプリから開いたときに使えます。');
-  return head('保存した条件', 'よく使う条件です。開くと、すぐにプリントができます。') + (st.presets.length ? `<div class="st-cards">${st.presets.map((p, i) => { const s = p.state.studio || fromLegacy(p.state); return `<article class="st-card"><div><h2>${esc(p.name)}</h2><p>${esc(presetSummary(s))}</p><small>${s.count || 20}問${p.savedAt ? `・${esc(p.savedAt)}に保存` : ''}</small></div><div class="st-card-actions"><button class="st-primary small" data-st-open-preset="${i}">開く</button><button class="st-link danger" data-st-del-preset="${i}">削除</button></div></article>`; }).join('')}</div>` : `<div class="st-blank"><h2>まだありません</h2><p>プリントを作ったときに、右下の「条件を保存」で名前を付けて保存できます。</p></div>`);
+  return head('保存した条件', 'よく使う条件です。開くと、すぐにプリントができます。') + (st.presets.length ? `<div class="st-cards">${st.presets.map((p, i) => { const s = p.state.studio || fromLegacy(p.state); return `<article class="st-card"><div><h2>${esc(p.name)}</h2><p>${esc(presetSummary(s))}</p><small>${s.typeCounts ? `形式ごと・計${(s.types || Object.keys(s.typeCounts)).reduce((n, t) => n + (s.typeCounts[t] ?? 5), 0)}問` : `${s.count || 20}問`}${p.savedAt ? `・${esc(p.savedAt)}に保存` : ''}</small></div><div class="st-card-actions"><button class="st-primary small" data-st-open-preset="${i}">開く</button><button class="st-link danger" data-st-del-preset="${i}">削除</button></div></article>`; }).join('')}</div>` : `<div class="st-blank"><h2>まだありません</h2><p>プリントを作ったときに、右下の「条件を保存」で名前を付けて保存できます。</p></div>`);
 }
 async function saveHistory() {
   if (!st.api) return;
