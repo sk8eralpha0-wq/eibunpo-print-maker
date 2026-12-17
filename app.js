@@ -553,8 +553,9 @@ function renderGuide(){
  $('#guide-print').onclick=()=>{prepareGuidePrint();window.print();};
  prepareGuidePrint();
 }
-function paperHeader(name,answer=false){
- if(S.layout==='drill')return `<header class="print-heading d-head"><div class="d-band"><span class="d-band-label">${answer?'解答・解説':'英文法ドリル'}</span><span class="d-band-title">${esc(name)}</span></div><p class="d-meta">テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span><span class="score-box">点数<b></b>／${S.set.length}</span></div>`}</header>`;
+const PER_SHEET=10;   // ドリル形式は1枚10問（2026-12-17）
+function paperHeader(name,answer=false,sheet=null){
+ if(S.layout==='drill'){const n=sheet?sheet.count:S.set.length;return `<header class="print-heading d-head"><div class="d-band"><span class="d-band-label">${answer?'解答・解説':'英文法ドリル'}</span><span class="d-band-title">${esc(name)}</span>${sheet&&sheet.total>1?`<span class="d-band-sheet">${sheet.no}／${sheet.total}枚</span>`:''}</div><p class="d-meta">テスト番号 ${esc(S.seed)} ／ ${sheet&&sheet.total>1?`${sheet.from}〜${sheet.to}問目（全${S.set.length}問）`:`${S.set.length}問`}</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span><span class="score-box">点数<b></b>／${n}</span></div>`}</header>`;}
  return `<header class="print-heading"><h1>総合文法${answer?'　解答・解説':'　練習プリント'}</h1><p>${esc(name)} ／ テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span></div>`}</header>`;}
 // Keep necessary scenes, but omit teaching hints from worksheets and their preview.
 function paperContext(q){
@@ -618,7 +619,7 @@ function sectionHeads(items){
   return items.map(item=>{const q=Q.get(item.qid),g=step?(STEPS[stepOf(q.type)]||[TYPES.get(q.type)])[0]:'',ins=drillInstruction(q);let h='';
    if(step&&g!==prevG){stepNo++;h+=`<h2 class="paper-section">${`<span class="step-no">STEP ${stepNo}</span>`}${esc(g)}</h2>`;prevI='';}
    if(ins!==prevI){big++;small=0;h+=`<div class="d-big"><span class="d-big-no">${big}.</span><span>${esc(ins)}</span></div>`;}
-   small++;prevG=g;prevI=ins;return {head:h,showInstr:false,label:`(${small})`,answerLabel:`${big}-(${small})`};});
+   small++;prevG=g;prevI=ins;return {head:h,showInstr:false,label:`(${small})`,answerLabel:`${big}-(${small})`,big,ins,step:step?`<h2 class="paper-section"><span class="step-no">STEP ${stepNo}</span>${esc(g)}</h2>`:''};});
  }
  const grouped=S.order!=='mixed';let prevG='',prevI='',no=0;
  return items.map((item,i)=>{const q=Q.get(item.qid),g=step?(STEPS[stepOf(q.type)]||[TYPES.get(q.type)])[0]:TYPES.get(q.type),ins=paperInstruction(q);let h='';
@@ -639,7 +640,8 @@ function drillInstruction(q){
  if(q.type==='reorder_missing')return `${base}、（　）内の語句に足りない語を1つ補って並べかえ、英文を書きましょう。`;
  return paperInstruction(q);
 }
-const writeLine=(n=1,cls='')=>`<div class="d-write ${cls}">${'<span></span>'.repeat(n)}</div>`;
+// 英語を書く欄は英語ノートのような5線（cls='ja' は日本語を書く1本線）
+const writeLine=(n=1,cls='')=>cls==='ja'?`<div class="d-write ja"><span></span></div>`:`<div class="d-write">${'<span class="d-staff"><i></i><i></i><i></i><i></i><i></i></span>'.repeat(n)}</div>`;
 function drillQuestion(item,label){const q=Q.get(item.qid),ctx=paperContext(q),dialog=q.section==='entrance'||q.contextual,who=dialog&&ctx?nextSpeaker(ctx):'';
  const ja=dialog&&['choice_inline','fill_blank'].includes(q.type)?'':questionJapanese(q);
  const en=html=>`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${html}</p>`,jp=t=>t?`<p class="d-ja">${esc(t)}</p>`:'';
@@ -667,6 +669,16 @@ function answerList(heads){
 function paperItem(item,i,h){return S.layout==='drill'?drillQuestion(item,h.label):paperQuestion(item,i,h.showInstr);}
 function printMarkup(){
  const heads=sectionHeads(S.set);
+ const name=S.setTitle||title();
+ if(S.layout==='drill'&&S.output!=='answers'){
+  const total=Math.ceil(S.set.length/PER_SHEET)||1,sheets=[];
+  for(let k=0;k<total;k++){const from=k*PER_SHEET,to=Math.min(S.set.length,from+PER_SHEET);
+   const body=S.set.slice(from,to).map((item,j)=>{const i=from+j,h=heads[i];let head=h.head;
+    if(j===0&&k>0&&!head.includes('d-big'))head=(head.includes('paper-section')?'':h.step)+head+`<div class="d-big"><span class="d-big-no">${h.big}.</span><span>${esc(h.ins)}<small class="d-cont">（つづき）</small></span></div>`;
+    return head+paperItem(item,i,h);}).join('');
+   sheets.push(`<section class="d-page">${paperHeader(name,false,{no:k+1,total,from:from+1,to,count:to-from})}<div class="d-page-body">${body}</div></section>`);}
+  return sheets.join('')+(S.output!=='questions'?`<section class="answers-page">${paperHeader(name,true)}${answerList(heads)}${S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');
+ }
  const questionContent=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');return (S.output!=='answers'?`<section>${paperHeader(S.setTitle||title())}${S.layout!=='drill'&&S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}</section>`:'')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(S.setTitle||title(),true)}${S.layout==='drill'?answerList(heads):''}${S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');}
 function renderPreview(){
  main.innerHTML=heading('プリントを確認する',`${S.set.length}問。印刷画面で「PDFに保存」も選べます。`,'PRINT WORKBOOK')+`<div class="panel" style="margin-bottom:20px"><div class="print-settings"><label class="form-field">出力<select id="print-output"><option value="both" ${S.output==='both'?'selected':''}>問題と解答解説</option><option value="questions" ${S.output==='questions'?'selected':''}>問題のみ</option><option value="answers" ${S.output==='answers'?'selected':''}>解答解説のみ</option></select></label><label class="form-field">用紙<select id="paper"><option ${S.paper==='A4'?'selected':''}>A4</option><option ${S.paper==='B5'?'selected':''}>B5</option></select></label><label class="form-field">解答欄<select id="spacing"><option value="compact" ${S.space==='compact'?'selected':''}>小テスト用</option><option value="normal" ${S.space==='normal'?'selected':''}>標準</option><option value="wide" ${S.space==='wide'?'selected':''}>広め</option></select></label><button class="btn primary" id="print-now" ${!S.set.length?'disabled':''}>印刷・PDF保存</button></div><div class="actions"><button class="btn small" id="undo-edit" ${!S.editHistory.length?'disabled':''}>直前の編集を取り消す</button><button class="text-btn" id="preview-back">← 条件を変更</button><button class="text-btn" id="preview-practice" ${!S.set.length?'disabled':''}>この問題で画面練習</button></div><p class="note">問題ごとに除外・差し替えができます。試験練習の差し替えは同じ単元内で行い、除外した場合は配分が変わります。1問だけ残して印刷することもできます。解答は別ページになります。「小テスト用」では単語だけの変形問題を表にまとめ、A4・B5とも20問まで1枚に収まるようにします。英文を書く問題は解答欄を確保して改ページします。</p></div><div class="worksheet">${paperHeader(S.setTitle||title())}${S.set.map((item,i)=>`<div class="preview-actions"><span class="note">${i+1} · ${TYPES.get(Q.get(item.qid).type)}</span><div class="pill-row"><button class="btn small" data-replace="${i}">候補を見て差し替え</button><button class="btn small" data-remove="${i}">除外</button></div></div>${S.output==='answers'?paperAnswer(item,i):paperQuestion(item,i)}${S.output==='both'?`<details><summary>解答・解説を見る</summary>${paperAnswer(item,i)}</details>`:''}`).join('')}${!S.set.length?'<p class="empty">問題がありません。条件を変更して問題を選んでください。</p>':''}</div>`;
@@ -700,7 +712,18 @@ function openReplacement(index){
  }
  draw();dialog.showModal();
 }
-function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;}
+function fitSheets(){
+ const root=$('#print-root'),pages=[...root.querySelectorAll('.d-page')];if(!pages.length)return;
+ const w=S.paper==='B5'?156:184,avail=(S.paper==='B5'?229:269)-8;   // 用紙の内側（@page の余白 14mm×13mm を引いた高さ・幅、mm）。少し余裕を残す
+ const keep=root.getAttribute('style');root.style.cssText=`display:block;position:absolute;left:-10000px;top:0;width:${w}mm;visibility:hidden`;
+ const mm=root.getBoundingClientRect().width/w;
+ for(const pg of pages){pg.style.zoom='';pg.style.removeProperty('--d-extra');
+  const need=pg.getBoundingClientRect().height/mm;
+  if(need>avail)pg.style.zoom=(avail/need).toFixed(3);
+  else{const n=pg.querySelectorAll('.d-item').length||1;pg.style.setProperty('--d-extra',Math.min(9,(avail-need)/n).toFixed(1)+'mm');}}
+ keep===null?root.removeAttribute('style'):root.setAttribute('style',keep);
+}
+function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 function printVerbs(verbs,showDialog=true){setPrint(`<header class="print-heading"><h1>総合文法　不規則動詞3形一覧</h1><p>${verbs.length}語 ／ 原形・過去形・過去分詞をセットで覚えよう</p></header><table class="verb-table"><thead><tr><th>型</th><th>原形</th><th>過去形</th><th>過去分詞</th><th>意味</th></tr></thead><tbody>${verbs.map(v=>`<tr><td>${v.group}</td><td>${v.base}</td><td>${v.past}</td><td>${v.participle.join(' / ')}</td><td>${esc(v.meaning)}${v.note?`<span class="verb-note">${esc(v.note)}</span>`:''}</td></tr>`).join('')}</tbody></table><p class="source-note">提供された重要不規則動詞変化表の64語・分類・別形をもとに整理。</p>`);if(showDialog)window.print();}
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='entrance'){applyGoal('entrance');S.easy=false;S.view='builder';}else{if(S.goal==='entrance')applyGoal('stumble');S.view='home';}render();window.scrollTo(0,0);});
 $('.brand').onclick=e=>{e.preventDefault();S.view='home';render();};

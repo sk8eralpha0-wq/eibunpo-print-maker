@@ -224,3 +224,4 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-rv-newer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 14px;background:var(--st-accent-bg);border:1px solid var(--st-accent-line);border-radius:var(--st-radius);color:var(--st-text);font-size:14px}
 .st-rv-refresh{margin-right:auto}
 .st-count-note{font-size:13px;font-weight:700;padding:4px 10px;border-radius:6px;background:rgba(0,0,0,.06)}
+.st-sheet-break{margin:14px 0 4px;padding-top:6px;border-top:2px dashed #9aa3b0;color:#5b6575;font-size:12px;font-weight:700;text-align:center}
