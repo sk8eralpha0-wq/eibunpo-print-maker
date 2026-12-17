@@ -65,6 +65,18 @@ function allocation(scopes,total){
  while(n>total){const id=scopes.filter(id=>target[id]>1).sort((a,b)=>(target[b]-raw[b])-(target[a]-raw[a])||a.localeCompare(b))[0];if(!id)break;target[id]--;n--;}
  return {target,sum};
 }
+// 文の型（同じ型の文が1枚に続かないようにする。2026-12-17）
+// 場所で終わる文（… at the park.）はまとめて1つの型、それ以外は名前・名詞をならした先頭3語
+const PATTERN=new Map(),PERSON=/^(?:Yui|Mika|Aoi|Emi|Saki|Ken|Tom|Aya|Kenta|Riku|Mr\.|Ms\.)$/;
+function patternOf(q){
+ if(PATTERN.has(q.family))return PATTERN.get(q.family);
+ const en=String(q.en||'');let key;
+ if(/\b(?:at|in|on|near|under|by|behind)\s+(?:the|my|your|his|her|our)\s+[\w ]+[.?]$/.test(en)&&en.split(/\s+/).length<=8)key='loc';
+ else key=en.replace(/[.?!,]/g,'').split(/\s+/).slice(0,3).map(w=>PERSON.test(w)?'NAME':/^(?:the|a|an|my|your|his|her|our|their|this|that)$/i.test(w)?'D':w.toLowerCase()).join(' ');
+ PATTERN.set(q.family,key);return key;
+}
+// 並びを、同じ型が続かないように並べなおす（型ごとに順番に1つずつ取る）
+function spread(list,get=x=>x){const b=new Map();for(const x of list){const k=patternOf(get(x));if(!b.has(k))b.set(k,[]);b.get(k).push(x);}const out=[],qs=[...b.values()];let go=true;while(go){go=false;for(const g of qs)if(g.length){out.push(g.shift());go=true;}}return out;}
 function buildStumbleSet(){
  const pool=filteredPool(),r=random(S.seed+'|stumble|'+[...S.stumbles].sort().join()+'|'+[...S.types].sort().join()+'|'+[...S.axes].sort().join()+'|'+S.stumbleGrade+'|'+S.stumbleUnit);
  const max=requestedCount(),{target}=allocation(S.stumbles,max),got=Object.fromEntries(S.types.map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
@@ -72,12 +84,12 @@ function buildStumbleSet(){
  if(!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
  if(!S.types.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
  if(max<S.stumbles.length)return {...base,items:[],issue:`選んだつまずき全部から出題するため、問題数を${S.stumbles.length}問以上にしてください。`};
- const queue=shuffle(pool,r),families=new Set(),chosen=[],missing=[];
+ const queue=shuffle(pool,r),families=new Set(),chosen=[],missing=[],use=new Map();
  for(const tag of S.stumbles){
   const kinds=[...S.types];let n=0;
   while(n<target[tag]){
    const ordered=[...kinds].sort((a,b)=>got[a]-got[b]);let picked=null;
-   for(const k of ordered){const i=queue.findIndex(q=>q.type===k&&!families.has(q.family)&&tagsOf(q).includes(tag)&&(!S.custom||got[k]<S.counts[k]));if(i>=0){picked=queue.splice(i,1)[0];break;}}
+   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(use.get(patternOf(q))||0)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];use.set(patternOf(picked),(use.get(patternOf(picked))||0)+1);break;}}
    if(!picked)break;
    chosen.push({q:picked,tag});families.add(picked.family);got[picked.type]++;perTag[tag]++;n++;
   }
@@ -113,7 +125,7 @@ function buildStepSet(){
  if(!steps.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
  if(stumble&&!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
  if(!stumble&&!scopes.length)return {...base,items:[],issue:'練習する単元・変形を1つ以上選んでください。'};
- const byFam=new Map();for(const q of shuffle(pool,r)){if(!byFam.has(q.family))byFam.set(q.family,[]);byFam.get(q.family).push(q);}
+ const byFam=new Map();for(const q of spread(shuffle(pool,r))){if(!byFam.has(q.family))byFam.set(q.family,[]);byFam.get(q.family).push(q);}
  const inStep=(rs,st)=>rs.filter(q=>st.ts.includes(q.type));
  // 範囲（単元・つまずき）を順番に回して、かたよらないようにする
  function roundRobin(cands,n,key){const groups=new Map();for(const c of cands){const k=key(c);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
@@ -148,7 +160,7 @@ function buildSet(){
  const kinds=S.grade==='forms'?['word_form']:S.types,scopeKey=q=>S.grade==='forms'?q.category:q.unit;
  const scopes=S.grade==='forms'?S.morphs:S.units,max=requestedCount(),{target}=allocation(scopes,max);
  const queues=new Map(kinds.map(t=>[t,shuffle(pool.filter(q=>q.type===t),r)]));
- const unitUse=new Map(),families=new Set(),chosen=[],got=Object.fromEntries(kinds.map(k=>[k,0]));
+ const unitUse=new Map(),use=new Map(),families=new Set(),chosen=[],got=Object.fromEntries(kinds.map(k=>[k,0]));
  const fail=issue=>({items:[],requested:max,got,pool,issue,target});
  if(S.goal==='forms'&&!scopes.length)return fail('練習する変形を1つ以上選んでください。');
  if(S.goal==='practice'&&scopes.length!==1)return fail('練習する単元・変形を1つ選んでください。');
@@ -161,8 +173,8 @@ function buildSet(){
  function take(k,scope){
   if(S.custom&&S.grade!=='forms'&&got[k]>=S.counts[k])return false;
   const list=queues.get(k)||[];let at=-1,best=Infinity;
-  list.forEach((q,i)=>{if(families.has(q.family)||(scope&&scopeKey(q)!==scope))return;const score=S.goal==='exam'?(q.contextual?-10:q.context?0:10):i;if(score<best){best=score;at=i;}});
-  if(at<0)return false;const q=list.splice(at,1)[0];unitUse.set(scopeKey(q),(unitUse.get(scopeKey(q))||0)+1);chosen.push(q);families.add(q.family);got[k]++;return true;
+  list.forEach((q,i)=>{if(families.has(q.family)||(scope&&scopeKey(q)!==scope))return;const score=(use.get(patternOf(q))||0)*100000+(S.goal==='exam'?(q.contextual?-10:q.context?0:10)*1000+i:i);if(score<best){best=score;at=i;}});
+  if(at<0)return false;const q=list.splice(at,1)[0];use.set(patternOf(q),(use.get(patternOf(q))||0)+1);unitUse.set(scopeKey(q),(unitUse.get(scopeKey(q))||0)+1);chosen.push(q);families.add(q.family);got[k]++;return true;
  }
  if(S.goal==='exam'){
   // Allocate scarce scopes first; each chosen question keeps its exact unit quota.
