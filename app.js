@@ -730,7 +730,7 @@ function openReplacement(index){
 }
 function fitSheets(){
  const root=$('#print-root'),pages=[...root.querySelectorAll('.d-page')];if(!pages.length)return;
- const w=S.paper==='B5'?156:184,avail=(S.paper==='B5'?229:269)-8;   // 用紙の内側（@page の余白 14mm×13mm を引いた高さ・幅、mm）。少し余裕を残す
+ const w=S.paper==='B5'?156:184,avail=(S.paper==='B5'?229:269)-8-(window.GRAMMAR_APP?20:0);   // 総合文法.app（WebKit の印刷）は少し縦に長くなるので余裕を多めに   // 用紙の内側（@page の余白 14mm×13mm を引いた高さ・幅、mm）。少し余裕を残す
  const keep=root.getAttribute('style');root.style.cssText=`display:block;position:absolute;left:-10000px;top:0;width:${w}mm;visibility:hidden`;
  const mm=root.getBoundingClientRect().width/w;
  for(const pg of pages){pg.style.zoom='';pg.style.removeProperty('--d-extra');
