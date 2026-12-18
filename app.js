@@ -81,6 +81,17 @@ function patternOf(q){
 }
 // 並びを、同じ型が続かないように並べなおす（型ごとに順番に1つずつ取る）
 function spread(list,get=x=>x){const b=new Map();for(const x of list){const k=patternOf(get(x));if(!b.has(k))b.set(k,[]);b.get(k).push(x);}const out=[],qs=[...b.values()];let go=true;while(go){go=false;for(const g of qs)if(g.length){out.push(g.shift());go=true;}}return out;}
+// その問題が、つまずきを直接問うか（2026-12-18、UXレビュー）。空所・選択の答えに、つまずきの部分が入っているかで見る。
+// 「〜の後を原形に戻せない」は答えに動詞が入っているとき、「do / does / did などを使えない」は答えにその語が入っているとき。英文和訳は形を問わない
+const AUXW=new Set(["do","does","did","don't","doesn't","didn't","not","can","can't","cannot","will","won't","must","may","should","could","would","is","are","am","was","were","isn't","aren't","wasn't","weren't","be","to","let's"]);
+const AFTER_BASE=new Set(['3S-07','3S-09','PAST-04','PAST-05','AUX-01','FUT-03','GV-03','IMP-02','SUBJ-02','INF-01']),USE_AUX=new Set(['3S-06','3S-08','PAST-07','GV-04','AUX-11','AUX-12']);
+function measures(q,tag){
+ if(!AFTER_BASE.has(tag)&&!USE_AUX.has(tag))return true;
+ if(q.type==='en_to_ja')return false;
+ if(q.type!=='choice_inline'&&q.type!=='fill_blank')return true;
+ const w=String(q.answers?.[0]||'').toLowerCase().split(/\s+/).filter(Boolean);
+ return AFTER_BASE.has(tag)?w.some(x=>!AUXW.has(x)):w.some(x=>AUXW.has(x));
+}
 function buildStumbleSet(){
  const pool=filteredPool(),r=random(S.seed+'|stumble|'+[...S.stumbles].sort().join()+'|'+[...S.types].sort().join()+'|'+[...S.axes].sort().join()+'|'+S.stumbleGrade+'|'+S.stumbleUnit);
  const max=requestedCount(),{target}=allocation(S.stumbles,max),got=Object.fromEntries(S.types.map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
@@ -93,7 +104,7 @@ function buildStumbleSet(){
   const kinds=[...S.types];let n=0;
   while(n<target[tag]){
    const ordered=[...kinds].sort((a,b)=>got[a]-got[b]);let picked=null;
-   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(use.get(patternOf(q))||0)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];use.set(patternOf(picked),(use.get(patternOf(picked))||0)+1);break;}}
+   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(measures(q,tag)?0:1)*1e9+(use.get(patternOf(q))||0)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];use.set(patternOf(picked),(use.get(patternOf(picked))||0)+1);break;}}   // 2026-12-18：同じ形式の中で、そのつまずきを直接問う問題を先に選ぶ（measures。形式の配分は変えない）
    if(!picked)break;
    chosen.push({q:picked,tag});families.add(picked.family);got[picked.type]++;perTag[tag]++;n++;
   }
@@ -569,7 +580,9 @@ function renderGuide(){
  $('#guide-print').onclick=()=>{prepareGuidePrint();window.print();};
  prepareGuidePrint();
 }
-const PER_SHEET=10;   // ドリル形式は1枚10問（2026-12-17）
+const PER_SHEET=10;   // ドリル形式は1枚10問（2026-12-17）。文字を大きく・解答欄を広くしたときは減らす（2026-12-18）
+const perSheet=()=>S.textSize==='large'?7:S.answerSpace==='wide'?8:PER_SHEET;
+const pageClass=()=>`${S.textSize==='large'?' t-large':''}${S.answerSpace==='wide'?' a-wide':''}`;
 // 2026-12-17：プリントの題名は先生が入れたもの（S.printTitle）だけ。空欄なら題名を書かない（単元名などは自動で入れない）
 const answerLabel=()=>S.answerDetail===false?'解答':'解答・解説';
 function paperHeader(name,answer=false,sheet=null){
@@ -629,7 +642,7 @@ function paperQuestion(item,i,showInstr=true){const q=Q.get(item.qid),ctx=paperC
  if(ctx)read.unshift(readRow(/^[AB]:/.test(ctx)?'会話':q.sceneKind==='passage'?'文章':q.sceneKind==='situation'?'場面':'条件',`<p class="paper-context">${esc(ctx)}</p>${reply}`,'q-dialog'));
  return `<article class="paper-question qt-${esc(q.type)}" data-question-id="${esc(q.id)}">${showInstr?`<div class="paper-title"><span class="q-no">${i+1}.</span> ${esc(paperInstruction(q))}</div>`:`<div class="paper-title compact"><span class="q-no">${i+1}.</span></div>`}<div class="q-read">${read.join('')}</div>${write.length?`<div class="q-write">${write.join('')}</div>`:''}</article>`;
 }
-function paperAnswer(item,i,label=`${i+1}.`){const q=Q.get(item.qid),v=q.triplet||q.tripletReference,answers=displayAnswers(q);return `<article class="paper-answer"><b>${esc(label)} ${esc(q.triplet?q.en+' → '+q.answers.join(' → '):q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+q.answers[0])}</b><p class="answer-unit">単元：${esc(questionUnit(q))}</p>${pointMarkup(q,item,true)}<p>${esc(q.explanation)}</p>${explanationDetail(q,item,true)}${q.contextual?`<p>意味：${esc(q.ja)}</p>`:''}${q.type==='reorder_extra'?`<p>使わない語：${esc(q.extra)}</p>`:''}${q.type==='reorder_missing'?`<p>補った語：${esc(q.tokens[q.missingIndex])}</p>`:''}${q.type==='composition'?`<p>採点の観点：${esc((q.rubric||[]).join('／'))}。条件を満たし、意味の通る英文なら、解答例と違っても正解です。</p>`:q.manual?'<p>採点の観点：意味／時制・主語・否定／必要な語句。意味の合う別表現も認めます。</p>':''}${answers.length>1&&!v?`<p>${q.type==='composition'?'ほかの解答例':'別解'}：${answers.slice(1).map(esc).join(' ／ ')}</p>`:''}${v?`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`:verbsShown(q).map(id=>V.get(id)).filter(Boolean).slice(0,2).map(v=>`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`).join('')}</article>`;}
+function paperAnswer(item,i,label=`${i+1}.`){if(S.answerDetail==='brief')return briefAnswer(item,i,label);const q=Q.get(item.qid),v=q.triplet||q.tripletReference,answers=displayAnswers(q);return `<article class="paper-answer"><b>${esc(label)} ${esc(q.triplet?q.en+' → '+q.answers.join(' → '):q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+q.answers[0])}</b><p class="answer-unit">単元：${esc(questionUnit(q))}</p>${pointMarkup(q,item,true)}<p>${esc(q.explanation)}</p>${explanationDetail(q,item,true)}${q.contextual?`<p>意味：${esc(q.ja)}</p>`:''}${q.type==='reorder_extra'?`<p>使わない語：${esc(q.extra)}</p>`:''}${q.type==='reorder_missing'?`<p>補った語：${esc(q.tokens[q.missingIndex])}</p>`:''}${q.type==='composition'?`<p>採点の観点：${esc((q.rubric||[]).join('／'))}。条件を満たし、意味の通る英文なら、解答例と違っても正解です。</p>`:q.manual?'<p>採点の観点：意味／時制・主語・否定／必要な語句。意味の合う別表現も認めます。</p>':''}${answers.length>1&&!v?`<p>${q.type==='composition'?'ほかの解答例':'別解'}：${answers.slice(1).map(esc).join(' ／ ')}</p>`:''}${v?`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`:verbsShown(q).map(id=>V.get(id)).filter(Boolean).slice(0,2).map(v=>`<p>${esc(v.base)} → ${esc(v.past)} → ${esc(v.participle.join(' / '))}</p>`).join('')}</article>`;}
 function compactForms(){return `<p class="paper-instruction">指定された形を書きなさい。同じ形になる場合も省略せずに書きます。3形では過去形・過去分詞の両方を書きます。</p><table class="compact-forms"><thead><tr><th>番号</th><th>変化</th><th>原形</th><th>答え（3形：過去形 → 過去分詞）</th></tr></thead><tbody>${S.set.map((item,i)=>{const q=Q.get(item.qid);return `<tr data-question-id="${esc(q.id)}"><td>${i+1}</td><td>${esc(q.triplet?'3形':q.formLabel)}${q.en==='be'&&(q.triplet||q.tripletReference)?'<small>過去形は was / were</small>':''}${q.en==='little'?'<small>量が少ない</small>':''}${q.en==='fish'?'<small>個体の数</small>':''}</td><td lang="en">${esc(q.en)}</td><td>${q.triplet?'<span class="two-slots"><i></i><b>→</b><i></i></span>':'<span class="single-slot"></span>'}</td></tr>`;}).join('')}</tbody></table>`;}
 // まとめて出すときは、見出しと指示文を1回だけ書き、各問は番号と問題だけにする（苦手な生徒でも読む量が少なくてすむように。2026-12-17）
 function sectionHeads(items){
@@ -687,6 +700,8 @@ function answerList(heads){
  return `<div class="d-answer-list">${groups.map(g=>`<div class="d-answer-row"><span class="d-big-no">${esc(g.big)}</span><div>${g.rows.join('')}</div></div>`).join('')}</div>`;
 }
 function paperItem(item,i,h){return S.layout==='drill'?drillQuestion(item,h.label):paperQuestion(item,i,h.showInstr);}
+// 簡単な解説（2026-12-18）：正解と、文法のきまりを1つだけ（選択肢ごとの説明・別解・採点の観点は出さない。生徒に配る用）
+function briefAnswer(item,i,label){const q=Q.get(item.qid),a=displayAnswers(q),first=String(q.explanation||'').split(/(?<=。)/)[0];return `<article class="paper-answer brief"><b>${esc(label)} ${esc(q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+a[0])}</b>${first?`<p>${esc(first)}</p>`:''}</article>`;}
 function answersBody(heads){return answerList(heads)+(S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join(''));}
 // 単語リスト：その枚に出る語の意味（基本語・選択肢・空所の答えは載せない。答えにつながらないように）
 const GL=window.GLOSSARY||{m:{},f:{}};
@@ -706,13 +721,13 @@ function printMarkup(){
  const heads=sectionHeads(S.set);
  const name=S.printTitle||'';
  if(S.layout==='drill'&&S.output!=='answers'){
-  const total=Math.ceil(S.set.length/PER_SHEET)||1,sheets=[];
-  for(let k=0;k<total;k++){const from=k*PER_SHEET,to=Math.min(S.set.length,from+PER_SHEET);
+  const PER=perSheet(),total=Math.ceil(S.set.length/PER)||1,sheets=[];
+  for(let k=0;k<total;k++){const from=k*PER,to=Math.min(S.set.length,from+PER);
    const body=S.set.slice(from,to).map((item,j)=>{const i=from+j,h=heads[i];let head=h.head;
     if(j===0&&k>0&&!head.includes('d-big'))head=(head.includes('paper-section')?'':h.step)+head+`<div class="d-big"><span class="d-big-no">${h.big}.</span><span>${esc(h.ins)}<small class="d-cont">（つづき）</small></span></div>`;
     return head+paperItem(item,i,h);}).join('');
-   sheets.push(`<section class="d-page">${paperHeader(name,false,{no:k+1,total,from:from+1,to,count:to-from})}<div class="d-page-body">${body}</div>${S.vocab?vocabMarkup(S.set.slice(from,to)):''}</section>`);}
-  return sheets.join('')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(name,true)}${answersBody(heads)}</section>`:'');
+   sheets.push(`<section class="d-page${pageClass()}">${paperHeader(name,false,{no:k+1,total,from:from+1,to,count:to-from})}<div class="d-page-body">${body}</div>${S.vocab?vocabMarkup(S.set.slice(from,to)):''}</section>`);}
+  return sheets.join('')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}${pageClass()}">${paperHeader(name,true)}${answersBody(heads)}</section>`:'');
  }
  const questionContent=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');return (S.output!=='answers'?`<section>${paperHeader(name)}${S.layout!=='drill'&&S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}${S.vocab?vocabMarkup(S.set):''}</section>`:'')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(name,true)}${S.layout==='drill'||S.answerDetail===false?answerList(heads):''}${S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');}
 function renderPreview(){

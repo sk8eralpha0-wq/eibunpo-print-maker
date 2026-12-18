@@ -201,3 +201,19 @@
 #print-root .d-vocab{font-size:8.5pt;margin-top:3mm;padding-top:1.5mm;border-top:.3mm solid #666;gap:.5mm 4mm}
 #print-root .d-vocab b{font-size:9pt}
 .check-row{display:flex;align-items:center;gap:6px;min-height:38px}
+/* 2026-12-18：文字を大きめ（t-large。1枚7問）・解答欄を広め（a-wide。1枚8問）。問題が減った分の余白は fitSheets() が小問の間に配る。
+   .d-page と同じく画面でも効かせる（fitSheets が画面で高さを測るため） */
+#print-root .d-page.t-large .d-no{font-size:12.5pt}
+#print-root .d-page.t-large .d-en{font-size:14.5pt;line-height:1.7}
+#print-root .d-page.t-large .d-ja{font-size:12.5pt;line-height:1.7}
+#print-root .d-page.t-large .d-en+.d-ja,#print-root .d-page.t-large .d-ja-inline{font-size:11pt}
+#print-root .d-page.t-large .d-big{font-size:12.5pt}
+#print-root .d-page.t-large .d-bank{font-size:13.5pt}
+#print-root .d-page.t-large .d-context{font-size:12pt}
+#print-root .d-page.t-large .d-conditions{font-size:11pt}
+#print-root .d-page.a-wide .d-write.ja span{height:12mm}
+#print-root .d-page.a-wide .d-staff{height:13mm}
+#print-root .d-page.a-wide .blank-space{min-width:28mm}
+#print-root .answers-page.t-large .paper-answer{font-size:12pt}
+.paper-answer.brief p{margin:2px 0 8px 1.2em;font-size:13px}
+#print-root .paper-answer.brief p{margin:.5mm 0 1.5mm 1.2em;font-size:9.5pt}
