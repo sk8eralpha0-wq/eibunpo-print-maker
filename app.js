@@ -575,6 +575,7 @@ function paperHeader(name,answer=false,sheet=null){
 // Keep necessary scenes, but omit teaching hints from worksheets and their preview.
 function paperContext(q){
  const context=q.context||'';
+ if(!(q.section==='entrance'||q.contextual)&&/[ぁ-んァ-ヶ一-龠]/.test(context))return '';   // 「現在完了の否定文です。」などの日本語のヒントは、プリントに出さない
  if(['クラスメートの学校生活や日常についての文です。','会話でよく使われる短縮形を含む文です。'].includes(context))return '';
  if(/^指定された「.+」の部分だけを変えます。$/.test(context))return '';
  if(/^「.+」を(?:元の形に戻し|短縮形にし)、空欄を完成させましょう。$/.test(context))return '';
@@ -666,7 +667,7 @@ function drillQuestion(item,label){const q=Q.get(item.qid),ctx=paperContext(q),d
  else if(q.type==='word_form'){body=(q.category==='some_any'?jp(questionJapanese(q)):'')+`<p class="d-en">${esc(q.en)}${q.formLabel?`<span class="d-ja-inline">（${esc(q.formLabel)}）</span>`:''}</p>`+(q.longForm?writeLine():'');if(!q.longForm)side=slot();}
  else if(q.type==='choice_inline'){body=en(esc(q.prompt).replace(esc('(　　　)'),`( <span class="choice-set">${item.choices.map(esc).join(' / ')}</span> )`))+jp(ja);side=slot();}
  else if(q.type==='fill_blank'){body=jp(ja)+en(blankMarkup(blankPrompt(q)));}
- else if(q.type.startsWith('reorder')){body=(dialog?`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${bank(item.tokens)}</p>`:`<p class="d-ja">${esc(ja)}　${bank(item.tokens)}</p>`)+writeLine();if(q.type!=='reorder')side=slot(q.type==='reorder_extra'?'不要な語':'補った語');}
+ else if(q.type.startsWith('reorder')){body=(dialog?`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${bank(item.tokens)}</p>`:`<p class="d-ja">${esc(ja)}</p><p class="d-en d-bank-line">${bank(item.tokens)}</p>`)+writeLine();if(q.type!=='reorder')side=slot(q.type==='reorder_extra'?'不要な語':'補った語');}
  else if(q.type==='en_to_ja')body=en(esc(q.en))+writeLine(1,'ja');
  else if(q.type==='rewrite')body=`<p class="d-en">${esc(q.en)}<span class="d-ja-inline">（${esc(q.instruction.replace(/しなさい。$|にしなさい。$/,m=>m==='にしなさい。'?'に':'').replace(/。$/,''))}）</span></p>`+writeLine();
  else if(q.type==='composition')body=`<p class="d-ja d-strong">${esc(q.ja)}</p><ul class="d-conditions">${(q.conditions||[]).map(c=>`<li>${esc(c)}</li>`).join('')}</ul>`+writeLine(3);
