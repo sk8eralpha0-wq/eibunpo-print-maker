@@ -49,7 +49,7 @@ function stumbleBase(ignoreUnit=false){
 }
 function availablePool(){
  if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>tagsOf(q).some(t=>want.has(t)));}
- let p=S.goal==='entrance'?D.questions.filter(q=>q.section==='entrance'&&(S.entranceKind==='all'||q.sceneKind===S.entranceKind)):S.grade==='forms'?D.questions.filter(q=>q.type==='word_form'&&S.morphs.includes(q.category)&&S.rules.includes(q.ruleId)):D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&true);
+ let p=S.goal==='entrance'?D.questions.filter(q=>q.section==='entrance'&&(S.entranceKind==='all'||q.sceneKind===S.entranceKind)):S.grade==='forms'?D.questions.filter(q=>q.type==='word_form'&&S.morphs.includes(q.category)&&S.rules.includes(q.ruleId)):D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&!q.beyond);   // beyond：その単元より後で習う文法を使う問題（app/learned_scope.py）
  if(S.goal==='practice'&&S.grade!=='forms'){if(S.shape!=='all')p=p.filter(q=>q.learningTags?.includes(S.shape));if(S.point!=='all')p=p.filter(q=>q.learningTags?.includes(S.point));}
  if(S.level!=='all')p=p.filter(q=>q.level===S.level);
  if(S.grade==='forms') {const seen=new Set();p=p.filter(q=>{const k=q.category+'|'+q.en+'|'+(q.formLabel||'');if(seen.has(k))return false;seen.add(k);return true;});}
