@@ -412,7 +412,7 @@ function renderEntrance(){
  $('#preview').onclick=()=>{S.set=buildSet().items;resetEdits();S.setTitle=title();S.view='preview';render();window.scrollTo(0,0);};
 }
 function learningMarkup(){
- const all=D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&true),count=id=>new Set(all.filter(q=>q.learningTags?.includes(id)).map(q=>q.family)).size;
+ const all=D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&!q.beyond),count=id=>new Set(all.filter(q=>q.learningTags?.includes(id)).map(q=>q.family)).size;
  const points=TOPICS.filter(t=>!SHAPES.includes(t.id)&&count(t.id));
  return `<section class="panel learning-panel"><div class="section-heading"><h2>単元内の学習内容を絞る</h2><button class="text-btn" id="learning-reset">すべてに戻す</button></div><p class="note">書き換え問題は、書き換えた後の文で分類しています。</p><div class="learning-shapes" role="group" aria-label="文の種類"><button data-shape="all" class="btn ${S.shape==='all'?'chosen':''}" aria-pressed="${S.shape==='all'}">すべて</button>${TOPICS.filter(t=>SHAPES.includes(t.id)&&(count(t.id)||['affirmative','negative','question'].includes(t.id))).map(t=>`<button class="btn ${S.shape===t.id?'chosen':''}" data-shape="${t.id}" aria-pressed="${S.shape===t.id}" ${!count(t.id)?'disabled':''}>${esc(t.label)} <small>${count(t.id)}題材</small></button>`).join('')}</div>${points.length?`<label class="form-field">学習ポイント<select id="learning-point"><option value="all">すべてのポイント</option>${points.map(t=>`<option value="${t.id}" ${S.point===t.id?'selected':''}>${esc(t.label)}（${count(t.id)}題材）</option>`).join('')}</select></label>`:''}<p class="note">文の種類と学習ポイントを組み合わせられます。問題形式も合わせた今回の出題数は左の欄に表示します。</p></section>`;
 }
