@@ -194,3 +194,10 @@
 /* 右端の枠・点数欄が用紙の端で切れないよう、少し内側に寄せる */
 #print-root .d-page{box-sizing:border-box;padding:0 2.5mm 0 .5mm}
 .d-band-label{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+/* 単語リスト（各ページの下） */
+.d-vocab{margin-top:10px;padding-top:6px;border-top:1px solid #999;font-size:12px;line-height:1.6;color:#222;display:flex;flex-wrap:wrap;gap:2px 14px}
+.d-vocab b{width:100%;font-size:12px}
+.d-vocab [lang=en]{font-family:Century,"Times New Roman",serif;font-weight:bold}
+#print-root .d-vocab{font-size:8.5pt;margin-top:3mm;padding-top:1.5mm;border-top:.3mm solid #666;gap:.5mm 4mm}
+#print-root .d-vocab b{font-size:9pt}
+.check-row{display:flex;align-items:center;gap:6px;min-height:38px}
