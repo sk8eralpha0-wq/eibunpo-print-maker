@@ -311,3 +311,4 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-weight select{font-size:13px;padding:2px 4px}
 .st-weight b{font-weight:600;text-align:right;color:var(--st-muted)}
 .st-level{align-self:flex-start}
+@media print{body.studio-on{background:#fff!important}}   /* 2026-12-19：画面の灰色の背景を印刷しない */

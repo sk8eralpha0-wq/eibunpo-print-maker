@@ -215,5 +215,9 @@
 #print-root .d-page.a-wide .d-staff{height:13mm}
 #print-root .d-page.a-wide .blank-space{min-width:28mm}
 #print-root .answers-page.t-large .paper-answer{font-size:12pt}
-.paper-answer.brief p{margin:2px 0 8px 1.2em;font-size:13px}
-#print-root .paper-answer.brief p{margin:.5mm 0 1.5mm 1.2em;font-size:9.5pt}
+/* 簡単な解説は1問1〜2行（番号・正解のあとに続けて書く） */
+.paper-answer.brief,#print-root .paper-answer.brief{margin:0!important;padding:1mm 0!important;border-bottom:.2mm dotted #bbb}
+.paper-answer.brief b,#print-root .paper-answer.brief b{display:inline;font-size:10pt;margin-right:.8em}
+.paper-answer.brief p,#print-root .paper-answer.brief p{display:inline;margin:0;font-size:9.5pt;line-height:1.6}
+#print-root .answers-page.t-large .paper-answer.brief b{font-size:11.5pt}
+#print-root .answers-page.t-large .paper-answer.brief p{font-size:11pt}

@@ -682,7 +682,7 @@ function drillQuestion(item,label){const q=Q.get(item.qid),ctx=paperContext(q),d
  let body='',side='';
  if(q.triplet){body=`<p class="d-en">${esc(q.en)}<span class="d-ja-inline">（${esc(q.triplet.meaning)}${q.en==='be'?'・過去形は was / were の両方':''}）</span></p>`;side=`${slot('過去形')}${slot('過去分詞')}`;}
  else if(q.type==='word_form'){body=(q.category==='some_any'?jp(questionJapanese(q)):'')+`<p class="d-en">${esc(q.en)}${q.formLabel?`<span class="d-ja-inline">（${esc(q.formLabel)}）</span>`:''}</p>`+(q.longForm?writeLine():'');if(!q.longForm)side=slot();}
- else if(q.type==='choice_inline'){body=en(esc(q.prompt).replace(esc('(　　　)'),`( <span class="choice-set">${item.choices.map(esc).join(' / ')}</span> )`))+jp(ja);side=slot();}
+ else if(q.type==='choice_inline'){body=en(esc(q.prompt).replace(esc('(　　　)'),`(&nbsp;<span class="choice-set">${item.choices.map(esc).join(' / ')}</span>&nbsp;)`))+jp(ja);side=slot();}   // かっこが行の頭に1つだけ残らないように
  else if(q.type==='fill_blank'){body=jp(ja)+en(blankMarkup(blankPrompt(q)));}
  else if(q.type.startsWith('reorder')){body=(dialog?`<p class="d-en">${who?`<span class="speaker">${who}:</span> `:''}${bank(item.tokens)}</p>`:`<p class="d-ja">${esc(ja)}</p><p class="d-en d-bank-line">${bank(item.tokens)}</p>`)+writeLine();if(q.type!=='reorder')side=slot(q.type==='reorder_extra'?'不要な語':'補った語');}
  else if(q.type==='en_to_ja')body=en(esc(q.en))+writeLine(1,'ja');
@@ -717,12 +717,34 @@ function vocabMarkup(items){
  for(const it of items)for(const w of vocabText(it).match(/[A-Za-z][a-z]*/g)||[]){const l=w.toLowerCase(),k=GL.m[l]?l:GL.f[l];if(k&&GL.m[k])seen.set(k,GL.m[k]);}
  if(!seen.size)return '';
  return `<div class="d-vocab"><b>単語リスト</b>${[...seen].sort((a,b)=>a[0].localeCompare(b[0])).map(([w,m])=>`<span><span lang="en">${esc(w)}</span> ${esc(m)}</span>`).join('')}</div>`;}
+// 1枚に入れる問題（2026-12-19）：10問（大きめの文字は7問・広い解答欄は8問）を上限に、実際の高さで詰める。
+// 英作文や並べかえが多い枚を10問のまま縮めると、B5 では文字が半分近くまで小さくなっていたため。
+function planSheets(heads,name){
+ const PER=perSheet(),n=S.set.length,fixed=()=>Array.from({length:Math.ceil(n/PER)||1},(_,k)=>k*PER);
+ const root=document.getElementById('print-root');if(!root||n<=1)return fixed();
+ const keepHtml=root.innerHTML,keepStyle=root.getAttribute('style'),keepClass=root.className;
+ try{
+  const {w,avail}=sheetGeom();
+  root.className='';root.style.cssText=`display:block;position:absolute;left:-10000px;top:0;width:${w}mm;visibility:hidden`;
+  const body=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');
+  root.innerHTML=`<section class="d-page${pageClass()}">${paperHeader(name,false,{no:1,total:9,from:1,to:n,count:n})}<div class="d-page-body">${body}</div></section>`;
+  const pg=root.querySelector('.d-page'),bd=pg.querySelector('.d-page-body'),items=[...bd.children].filter(e=>e.classList.contains('d-item'));
+  if(items.length!==n)return fixed();
+  const mm=root.getBoundingClientRect().width/w,top=e=>e.getBoundingClientRect().top/mm,bot=e=>e.getBoundingClientRect().bottom/mm;
+  const head=top(bd)-top(pg),room=avail-head-(S.vocab?32:0)-3,cont=9;   // 続きの大問見出し（つづき）の分をあける
+  const blockTop=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);});
+  const starts=[0];let from=0;
+  for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i-from>=PER||used>room){starts.push(i);from=i;}}
+  return starts;
+ }catch{return fixed();}
+ finally{root.innerHTML=keepHtml;keepStyle===null?root.removeAttribute('style'):root.setAttribute('style',keepStyle);root.className=keepClass;}
+}
 function printMarkup(){
  const heads=sectionHeads(S.set);
  const name=S.printTitle||'';
  if(S.layout==='drill'&&S.output!=='answers'){
-  const PER=perSheet(),total=Math.ceil(S.set.length/PER)||1,sheets=[];
-  for(let k=0;k<total;k++){const from=k*PER,to=Math.min(S.set.length,from+PER);
+  const starts=planSheets(heads,name),total=starts.length,sheets=[];
+  for(let k=0;k<total;k++){const from=starts[k],to=k+1<total?starts[k+1]:S.set.length;
    const body=S.set.slice(from,to).map((item,j)=>{const i=from+j,h=heads[i];let head=h.head;
     if(j===0&&k>0&&!head.includes('d-big'))head=(head.includes('paper-section')?'':h.step)+head+`<div class="d-big"><span class="d-big-no">${h.big}.</span><span>${esc(h.ins)}<small class="d-cont">（つづき）</small></span></div>`;
     return head+paperItem(item,i,h);}).join('');
@@ -762,9 +784,10 @@ function openReplacement(index){
  }
  draw();dialog.showModal();
 }
+const sheetGeom=()=>({w:S.paper==='B5'?156:184,avail:(S.paper==='B5'?229:269)-8-(window.GRAMMAR_APP?20:0)});
 function fitSheets(){
  const root=$('#print-root'),pages=[...root.querySelectorAll('.d-page')];if(!pages.length)return;
- const w=S.paper==='B5'?156:184,avail=(S.paper==='B5'?229:269)-8-(window.GRAMMAR_APP?20:0);   // 総合文法.app（WebKit の印刷）は少し縦に長くなるので余裕を多めに   // 用紙の内側（@page の余白 14mm×13mm を引いた高さ・幅、mm）。少し余裕を残す
+ const {w,avail}=sheetGeom();   // 総合文法.app（WebKit の印刷）は少し縦に長くなるので余裕を多めに   // 用紙の内側（@page の余白 14mm×13mm を引いた高さ・幅、mm）。少し余裕を残す
  const keep=root.getAttribute('style');root.style.cssText=`display:block;position:absolute;left:-10000px;top:0;width:${w}mm;visibility:hidden`;
  const mm=root.getBoundingClientRect().width/w;
  for(const pg of pages){pg.style.zoom='';pg.style.removeProperty('--d-extra');
