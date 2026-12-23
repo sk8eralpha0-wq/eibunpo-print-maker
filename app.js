@@ -87,7 +87,18 @@ const AUXW=new Set(["do","does","did","don't","doesn't","didn't","not","can","ca
 const AFTER_BASE=new Set(['3S-07','3S-09','PAST-04','PAST-05','AUX-01','FUT-03','GV-03','IMP-02','SUBJ-02','INF-01']),USE_AUX=new Set(['3S-06','3S-08','PAST-07','GV-04','AUX-11','AUX-12']);
 // 空所のすぐ前に would / will / don't などがあれば、その後ろの原形を問う問題（2026-12-23。If I ( had ) more time, I would … は would の後ろを問わない）
 const BEFORE_BASE={'SUBJ-02':/\b(would|could|might)( not)?$|\b(would|could)n't$/i,'FUT-03':/\bwill( not)?$|'ll$|\bwon't$/i,'GV-03':/\b(don't|do not)$/i,'IMP-02':/\b(don't|do not)$/i,'3S-07':/\b(doesn't|does not)$/i,'PAST-04':/\b(didn't|did not)$/i};
+// 答え（a）と空所の前（b）・英文（p）から、直接問う問題を見分けるつまずき（2026-12-23、残り237項目の点検で見つけた、選び方で直せる14項目）
+const OBJ_PRON=/^(me|us|him|her|them|you)$/,DIRECT={
+ 'REL-01':a=>/^(who|which|that|whose)$/.test(a),'REL-02':a=>/^(who|which)$/.test(a),
+ 'REL-04':a=>!/^(who|which|that|whose|for|with|to|in|at|about|on|of|from|is|are|was|were|want|useful|looking|leaves|lives|tastes)$/.test(a),   // 関係詞節の中の動詞。関係代名詞・文末の前置詞・主文の動詞は別の力
+ 'ORDER-02':(a,b)=>/^(do|does|did|is|are|am|was|were|can|will|have|has|shall|may|must|should|could|would|don't|doesn't|didn't|isn't|aren't|wasn't|weren't)\b/.test(a)&&!/^(who|what)$/i.test(b)||/^(do|does|did|is|are|was|were|can|will) \w/.test(a),
+ 'PERF-01':(a,b,p)=>/^(have|has|haven't|hasn't)\b/.test(a)||(/\b(have|has|haven't|hasn't)\b/i.test(p)&&!/ing$|^(since|for|times|many|once|twice|just|already|yet|any|some|ever|never|long|how long|when|did)$/.test(a)),
+ 'PERF-03':(a,b,p)=>/\b(have|has|haven't|hasn't)\b/i.test(p),
+ 'VERB-06':a=>a==='at','PAT-04':a=>OBJ_PRON.test(a),'PAT-05':a=>OBJ_PRON.test(a),'VERB-10':a=>OBJ_PRON.test(a),
+ 'COMP-03':a=>a==='than','SUBJ-06':a=>a==='were','CONJ-03':a=>a==='that',
+ 'PAT-01':(a,b)=>!/\b(a|an|the)$/i.test(b)&&!/^(became|got|getting)$/.test(a)};
 function measures(q,tag){
+ if(DIRECT[tag])return (q.type!=='choice_inline'&&q.type!=='fill_blank')||DIRECT[tag](String(q.answers?.[0]||'').toLowerCase().trim(),String(q.prompt||'').split(/[(（]\s*　/)[0].trim(),String(q.prompt||''));
  if(!AFTER_BASE.has(tag)&&!USE_AUX.has(tag))return true;
  if(q.type==='en_to_ja')return false;
  if(q.type!=='choice_inline'&&q.type!=='fill_blank')return true;
