@@ -33,10 +33,10 @@ const nz=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const SYNONYMS={'受け身':['PASS'],'受動態':['PASS'],'される':['PASS'],'三単現':['3S'],'3単現':['3S'],'三人称':['3S'],'現在完了':['PERF','PERFP'],'完了形':['PERF','PERFP'],'経験':['PERF-04'],'継続':['PERF-05','PERFP'],'関係代名詞':['REL'],'関代':['REL'],'関係詞':['REL'],'不定詞':['INF','CONST'],'to不定詞':['INF'],'動名詞':['GER'],'ing形':['GER','PART','PROG'],'分詞':['PART'],'後置修飾':['PART','REL'],'比較':['COMP'],'比較級':['COMP'],'最上級':['COMP'],'同等比較':['COMP-05','COMP-08','COMP-09'],'進行形':['PROG','PPROG'],'過去':['PAST','PPROG'],'過去形':['PAST'],'不規則動詞':['PAST-03'],'未来':['FUT'],'will':['FUT'],'begoingto':['FUT'],'助動詞':['AUX'],'can':['AUX'],'must':['AUX'],'haveto':['AUX'],'接続詞':['CONJ'],'前置詞':['PREP'],'疑問詞':['WH'],'間接疑問':['IQ'],'付加疑問':['WH-08','WH-09'],'仮定法':['SUBJ'],'wish':['SUBJ-03'],'命令文':['IMP'],'be動詞':['BE'],'一般動詞':['GV'],'冠詞':['ART'],'複数形':['NOUN'],'名詞':['NOUN'],'代名詞':['PRO'],'所有':['PRO'],'目的格':['PRO'],'there':['THERE'],'文型':['PAT'],'svoo':['PAT'],'svoc':['PAT'],'形容詞':['POS'],'副詞':['POS'],'some':['DET'],'any':['DET'],'sothat':['CONST-03'],'too':['CONST-01'],'enough':['CONST-02'],'because':['CONJ-01'],'although':['CONJ-07'],'when':['CONJ-02','WH'],'if':['CONJ-02','CONJ-04','SUBJ'],'that節':['CONJ-03'],'否定文':['BE-03','GV-03','3S-06','3S-07','PAST-04','AUX-11','IMP-02'],'疑問文':['BE-04','GV-04','3S-08','3S-09','PAST-05','PAST-07']};
 function searchTargets(query){const q=nz(query);if(!q)return null;const ids=new Set();for(const [k,v] of Object.entries(SYNONYMS)){const kk=nz(k);if(q.includes(kk)||(q.length>=2&&kk.includes(q)))v.forEach(x=>ids.add(x));}const units=D.units.filter(u=>nz(u.title).includes(q));return {q,ids,units};}
 function tagMatches(t,st){if(!st)return true;const tag=STAG.get(t);if(nz(tag.label+' '+t+' '+(SUNIT.get(tag.unit)?.name||'')).includes(st.q))return true;for(const x of st.ids)if(x===t||x===tag.unit)return true;return st.units.some(u=>UNIT_TAGS.get(u.id)?.has(t));}
-const PRESET_KEYS=['goal','stumbles','stumbleGrade','stumbleUnit','axes','types','count','collection','level','quizMode','order','grade','units','morphs','rules','shape','point','weights','custom','counts','entranceKind'];
+const PRESET_KEYS=['goal','stumbles','stumbleGrade','stumbleUnit','axes','types','count','collection','level','quizMode','order','stepCount','grade','units','morphs','rules','shape','point','weights','custom','counts','entranceKind'];
 const PRESETS={available:false,list:[]};
 async function loadPresets(){if(window.PUBLIC_SITE){PRESETS.available=false;return;}try{const r=await fetch('/api/presets',{cache:'no-store'});if(!r.ok)throw 0;PRESETS.list=(await r.json()).presets||[];PRESETS.available=true;}catch{PRESETS.available=false;}}
-const S={layout:'drill',collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',paper:'A4',output:'both',space:'compact',vocab:false,set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
+const S={layout:'drill',collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',stepCount:10,paper:'A4',output:'both',space:'compact',vocab:false,set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=window.GRAMMAR_ANSWER_RULES.normal;
 const strictNorm=window.GRAMMAR_ANSWER_RULES.strict;
@@ -144,49 +144,52 @@ function arrange(list,r,get=x=>x){   // 形式ごと（同じ指示文を続け�
  const key=x=>typeOrder(get(x).type)+'|'+paperInstruction(get(x)),ks=[];list.forEach(x=>{if(!ks.includes(key(x)))ks.push(key(x));});
  return [...list].sort((a,b)=>typeOrder(get(a).type)-typeOrder(get(b).type)||ks.indexOf(key(a))-ks.indexOf(key(b))).map(x=>({x,q:get(x)}));
 }
-// ステップアップ：使う段ごとに10問ずつ（2026-12-17）
-const STEP_COUNT=10;
+// ステップアップ：使う段ごとに同じ問題数（既定は10問。2026-12-23 に変えられるようにした）
+const stepPer=()=>Math.max(1,Math.min(50,Math.round(Number(S.stepCount)||10)));
 const isStep=()=>S.order==='step'||S.order==='stepSame';
 function stepKinds(){const kinds=S.grade==='forms'?['word_form']:S.types;return STEPS.map(([name,ts],i)=>({i,name,ts:ts.filter(t=>kinds.includes(t))})).filter(x=>x.ts.length);}
 function buildStepSet(){
- const steps=stepKinds(),stumble=S.goal==='stumble',per=STEP_COUNT,max=per*steps.length;
+ const steps=stepKinds(),stumble=S.goal==='stumble',per=stepPer(),max=per*steps.length;
  const r=random(S.seed+'|'+S.order+'|'+S.goal+'|'+[...S.units].sort().join()+'|'+[...S.stumbles].sort().join()+'|'+[...S.types].sort().join()+'|'+[...S.morphs].sort().join());
- const focusOf=q=>stumble?tagsOf(q).find(t=>S.stumbles.includes(t)):null;
- const pool=filteredPool().filter(q=>!stumble||focusOf(q));
- const scopeOf=q=>stumble?focusOf(q):S.grade==='forms'?q.category:q.unit;
- const scopes=stumble?S.stumbles:S.grade==='forms'?S.morphs:S.units;
+ const tagsIn=q=>tagsOf(q).filter(t=>S.stumbles.includes(t));
+ const pool=filteredPool().filter(q=>!stumble||tagsIn(q).length);
+ const scopes=stumble?S.stumbles:S.grade==='forms'?S.morphs:S.units,scopesOf=q=>stumble?tagsIn(q):[S.grade==='forms'?q.category:q.unit];
  const got=Object.fromEntries((S.grade==='forms'?['word_form']:S.types).map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
- const base={requested:max,got,pool,target:stumble?Object.fromEntries(S.stumbles.map(t=>[t,'—'])):{},perTag,steps:steps.length};
+ const base={requested:max,got,pool,target:{},perTag,steps:steps.length,per};
  if(!steps.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
  if(stumble&&!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
  if(!stumble&&!scopes.length)return {...base,items:[],issue:'練習する単元・変形を1つ以上選んでください。'};
  const byFam=new Map();for(const q of spread(shuffle(pool,r))){if(!byFam.has(q.family))byFam.set(q.family,[]);byFam.get(q.family).push(q);}
  const inStep=(rs,st)=>rs.filter(q=>st.ts.includes(q.type));
- // 範囲（単元・つまずき）を順番に回して、かたよらないようにする
- function roundRobin(cands,n,key){const groups=new Map();for(const c of cands){const k=key(c);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(c);}
-  const ks=[...groups.keys()].sort((a,b)=>scopes.indexOf(a)-scopes.indexOf(b)),out=[];let go=true;
-  while(out.length<n&&go){go=false;for(const k of ks){const g=groups.get(k);if(g.length&&out.length<n){out.push(g.shift());go=true;}}}
+ const share=allocation(scopes,per).target;base.target=Object.fromEntries(scopes.map(k=>[k,share[k]*(stumble?steps.length:1)]));
+ // 1段の中を、範囲（つまずき・単元）ごとの割合で分ける（2026-12-23。それまでは割合の設定を見ずに順番に回していた）。
+ // cands＝[{fam, scope, rs:その範囲の問題, late:後回しの度合い}]。同じ範囲の中では、つまずきを直接問う問題・まだ使っていない文の型を先に選ぶ。
+ // 足りない範囲の分は、ほかの範囲で埋める
+ const taken=new Set(),use=new Map();
+ function takeOne(cands,k){let at=null,best=Infinity;cands.forEach((c,j)=>{if(c.scope!==k||taken.has(c.fam))return;const sc=c.late*1e12+(stumble&&c.rs.some(q=>!measures(q,k))?1e9:0)+(use.get(patternOf(c.rs[0]))||0)*100000+j;if(sc<best){best=sc;at=c;}});
+  if(at){taken.add(at.fam);const p=patternOf(at.rs[0]);use.set(p,(use.get(p)||0)+1);}return at;}
+ function pick(cands,n){const left={...share},out=[];
+  for(const quota of [true,false]){let go=true;while(out.length<n&&go){go=false;for(const k of scopes)if(out.length<n&&(!quota||left[k]>0)){const c=takeOne(cands,k);if(c){out.push(c);left[k]--;go=true;}}}}
   return out;}
  const items=[];
- const push=(q,st)=>{items.push({q,step:st.i});got[q.type]=(got[q.type]||0)+1;const t=focusOf(q);if(t)perTag[t]++;};
+ const push=(q,st,scope)=>{items.push({q,step:st.i,scope});got[q.type]=(got[q.type]||0)+1;if(stumble)perTag[scope]++;};
+ const rowsFor=(rs,k)=>rs.filter(q=>scopesOf(q).includes(k)),perScope=make=>[...byFam].flatMap(([fam,rs])=>scopes.map(k=>make(fam,k,rowsFor(rs,k)))).filter(Boolean);
  if(S.order==='stepSame'){
-  // どの段にも問題がある題材を、多くの段がそろうものから選ぶ
-  const fams=[...byFam.entries()].map(([f,rs])=>({f,rs,cover:steps.filter(st=>inStep(rs,st).length).length})).filter(x=>x.cover>1||steps.length===1);
-  const best=Math.max(0,...fams.map(x=>x.cover)),picked=roundRobin(fams.filter(x=>x.cover===best),per,x=>scopeOf(x.rs[0]));
-  if(picked.length<per)picked.push(...roundRobin(fams.filter(x=>x.cover<best&&!picked.includes(x)).sort((a,b)=>b.cover-a.cover),per-picked.length,x=>scopeOf(x.rs[0])));
-  for(const st of steps)picked.forEach((x,j)=>{const c=inStep(x.rs,st);if(c.length)push(c[j%c.length],st);});
- }else{
-  const used=new Set();
+  // そのつまずき（単元）の問題が、多くの段にある題材から選ぶ。書きかえだけにつまずきが付く題材（She makes … → doesn't make）は後になる
+  const cands=perScope((fam,scope,rs)=>{const cover=steps.filter(st=>inStep(rs,st).length).length;return cover>1||cover&&steps.length===1?{fam,scope,rs,late:steps.length-cover}:null;}),picked=pick(cands,per);
   for(const st of steps){
-   const cands=[];for(const [f,rs] of byFam){if(used.has(f))continue;const c=inStep(rs,st);if(c.length)cands.push(c[cands.length%c.length]);}
-   const pick=roundRobin(cands,per,scopeOf);pick.forEach(q=>{used.add(q.family);push(q,st);});
+   // 同じ文の問題がない段は、同じつまずき（単元）の別の文で補う
+   const others=perScope((fam,scope,rs)=>{const c=inStep(rs,st);return c.length?{fam,scope,rs:[c[0]],late:0}:null;});
+   picked.forEach((x,j)=>{const c=inStep(x.rs,st),q=c.length?c[j%c.length]:takeOne(others,x.scope)?.rs[0];if(q)push(q,st,x.scope);});
   }
+ }else for(const st of steps){let n=0;
+  pick(perScope((fam,scope,rs)=>{const c=inStep(rs,st);return c.length?{fam,scope,rs:[c[n++%c.length]],late:0}:null;}),per).forEach(x=>push(x.rs[0],st,x.scope));
  }
  const short=steps.filter(st=>items.filter(x=>x.step===st.i).length<per).map(st=>st.name);
- const none=stumble?S.stumbles.filter(t=>!perTag[t]):[];
- const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':none.length?`該当なし：${none.map(tagName).join('、')}。`:null;
+ const none=stumble?S.stumbles.filter(t=>!perTag[t]):[],full=none.filter(t=>pool.some(q=>tagsIn(q).includes(t)));
+ const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':per<S.stumbles.length&&stumble&&full.length?`1段${per}問には入りきらず、出題されないつまずきがあります：${full.map(tagName).join('、')}。1段の問題数を${S.stumbles.length}問以上にしてください。`:none.length?`該当なし：${none.map(tagName).join('、')}。`:null;
  const sorted=[...items].sort((a,b)=>a.step-b.step||(S.order==='step'?paperInstruction(a.q).localeCompare(paperInstruction(b.q)):0));
- return {...base,items:sorted.map(({q})=>({...prepare(q,r),...(stumble?{focus:focusOf(q)}:{})})),issue,missing:short};
+ return {...base,items:sorted.map(({q,scope})=>({...prepare(q,r),...(stumble?{focus:scope}:{})})),issue,missing:short};
 }
 function buildSet(){
  if(isStep())return buildStepSet();
@@ -243,7 +246,7 @@ function renderBuilder(){
  main.innerHTML=heading('今日の練習をつくる','範囲と問題形式を選んで、画面でもプリントでも。')+
  `<p class="back-row"><button class="text-btn" id="to-home">← 最初の画面</button></p>${modeMarkup()}<div class="builder-layout"><aside class="panel">${presetMarkup()}<div class="step-label">01　${forms?'変形練習':'学年・範囲'}</div><div class="grade-tabs" role="group" aria-label="学年">${(forms?[]:S.goal==='exam'?[1,2,3,'all']:[1,2,3]).map(g=>`<button data-grade="${g}" class="${S.grade===g?'selected':''}" aria-pressed="${S.grade===g}">${g==='forms'?'変形':g==='all'?'全学年':'中'+g}</button>`).join('')}</div>
  <p class="note goal-note">${S.goal==='exam'?'2つ以上の単元を選んでMIX。学年を切り替えても選択は残ります。':forms?'練習する変形を選びます。複数の種類を混ぜることもできます。':'練習する単元を1つ選びます。'}</p><div class="form-field"><label for="quiz-mode">答え合わせ</label><select id="quiz-mode"><option value="practice" ${S.quizMode!=='test'?'selected':''}>1問ごとに確認</option><option value="test" ${S.quizMode==='test'?'selected':''}>最後にまとめて確認</option></select></div>
- <div class="form-field"><label for="count">問題数</label>${isStep()?`<p class="note">ステップアップは各段${STEP_COUNT}問です（${stepKinds().length}段・計${STEP_COUNT*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count"><button class="btn small ${S.count===10?'chosen':''}" data-size="10">10問</button><button class="btn small ${S.count===20?'chosen':''}" data-size="20">20問</button><button class="btn small ${S.count===50?'chosen':''}" data-size="50">50問</button><button class="btn small ${S.count===100?'chosen':''}" data-size="100">100問</button></div><input id="count" type="number" min="1" max="100" value="${S.count}" ${S.custom&&!forms?'disabled':''}></div>
+ <div class="form-field"><label for="count">問題数</label>${isStep()?`<p class="note">ステップアップは各段${stepPer()}問です（${stepKinds().length}段・計${stepPer()*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count"><button class="btn small ${S.count===10?'chosen':''}" data-size="10">10問</button><button class="btn small ${S.count===20?'chosen':''}" data-size="20">20問</button><button class="btn small ${S.count===50?'chosen':''}" data-size="50">50問</button><button class="btn small ${S.count===100?'chosen':''}" data-size="100">100問</button></div><input id="count" type="number" min="1" max="100" value="${S.count}" ${S.custom&&!forms?'disabled':''}></div>
  ${forms?'':collectionMarkup()}${difficultyMarkup()}<div class="form-field"><label for="test-seed">テスト番号</label><input id="test-seed" value="${esc(S.seed)}" maxlength="8" inputmode="numeric"><button class="text-btn" id="new-seed">別の問題にする</button></div>
  <div class="form-field"><label for="order">出題順</label><select id="order"><option value="format" ${S.order==='format'?'selected':''}>形式ごとにまとめる</option><option value="step" ${S.order==='step'?'selected':''}>ステップアップ（やさしい形式から）</option><option value="stepSame" ${S.order==='stepSame'?'selected':''}>ステップアップ（同じ文で段階を追う）</option><option value="mixed" ${S.order==='mixed'?'selected':''}>混ぜる</option></select></div>
  <hr class="divider"><div class="summary"><div>${title()} · 今回の出題</div><div class="summary-number">${plan.items.length}<small>問</small></div>${forms?'<p class="note">動詞3形は1組＝1問です。</p>':''}${plan.issue?`<p class="warning" role="status">${esc(plan.issue)}</p>`:''}${!plan.issue&&plan.items.length<plan.requested?`<p class="warning">指定は${plan.requested}問。条件に合い、同じ題材が重ならない問題を${plan.items.length}問出題します。</p>`:''}<p class="note">${forms?'指定の変化を練習します。':'同じ英文の別形式は、同じテストに重ねません。'}</p><button class="btn primary block" id="start" ${!plan.items.length?'disabled':''}>画面で練習する</button><button class="btn block" id="preview" ${!plan.items.length?'disabled':''}>問題を確認・印刷する</button></div></aside>
@@ -318,7 +321,7 @@ function renderEasyUnits(){
  <div class="step-label">02　単元 <small class="note">1つならその単元の練習、2つ以上なら単元を混ぜたテストになります</small></div>
  <div class="unit-grid">${list.map(u=>`<button class="unit ${sel.includes(u.id)?'selected':''}" data-eunit="${u.id}" aria-pressed="${sel.includes(u.id)}"><span class="unit-no">${String(u.order).padStart(2,'0')}</span><span>${esc(u.title)}</span></button>`).join('')}</div>
  ${others.length?`<p class="note">ほかの学年で選んでいる単元：${others.map(id=>{const u=D.units.find(u=>u.id===id);return `<button class="stumble-chip" data-eunit="${id}">中${u.grade}・${esc(u.title)}<span aria-hidden="true">×</span></button>`;}).join(' ')}</p>`:''}
- </section><aside class="panel"><div class="step-label">03　問題数</div>${isStep()?`<p class="note">ステップアップは各段${STEP_COUNT}問です（${stepKinds().length}段・計${STEP_COUNT*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count">${[10,20,30,50].map(n=>`<button class="btn small ${S.easyCount===n?'chosen':''}" data-ecount="${n}">${n}問</button>`).join('')}</div>
+ </section><aside class="panel"><div class="step-label">03　問題数</div>${isStep()?`<p class="note">ステップアップは各段${stepPer()}問です（${stepKinds().length}段・計${stepPer()*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count">${[10,20,30,50].map(n=>`<button class="btn small ${S.easyCount===n?'chosen':''}" data-ecount="${n}">${n}問</button>`).join('')}</div>
  <hr class="divider"><div class="summary"><div>${sel.length?esc(title()):'単元を選んでください'}</div><div class="summary-number">${plan?plan.items.length:0}<small>問</small></div>
  ${plan?.issue?`<p class="warning" role="status">${esc(plan.issue)}</p>`:''}${plan&&!plan.issue&&plan.items.length<plan.requested?`<p class="warning" role="status">指定は${plan.requested}問。条件に合い、同じ題材が重ならない問題は${plan.items.length}問です。</p>`:''}
  ${sel.length>1?'<p class="note">単元は同じ割合で出題します。割合や問題形式を変えるときは「詳しい設定」から。</p>':''}
@@ -358,7 +361,7 @@ function renderStumbleBuilder(){
  ${E?'':'<p class="note goal-note">学年は問題の収録学年で絞ります。つまずきは学年をまたいで選べます。</p>'}
  ${E?'':`<div class="form-field"><label for="stumble-unit">単元で絞る</label><select id="stumble-unit"><option value="all">すべての単元</option>${books.map(u=>`<option value="${u.id}" ${S.stumbleUnit===u.id?'selected':''}>${esc(unitName(u.id))}</option>`).join('')}</select></div>`}
  ${E?'':`<div class="form-field"><label for="quiz-mode">答え合わせ</label><select id="quiz-mode"><option value="practice" ${S.quizMode!=='test'?'selected':''}>1問ごとに確認</option><option value="test" ${S.quizMode==='test'?'selected':''}>最後にまとめて確認</option></select></div>`}
- <div class="form-field"><label for="count">問題数</label>${isStep()?`<p class="note">ステップアップは各段${STEP_COUNT}問です（${stepKinds().length}段・計${STEP_COUNT*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count">${(E?[10,20,30,50]:[10,20,50,100]).map(n=>`<button class="btn small ${S.count===n?'chosen':''}" data-size="${n}">${n}問</button>`).join('')}</div>${E?'':`<input id="count" type="number" min="1" max="100" value="${S.count}">`}</div>
+ <div class="form-field"><label for="count">問題数</label>${isStep()?`<p class="note">ステップアップは各段${stepPer()}問です（${stepKinds().length}段・計${stepPer()*stepKinds().length}問）。問題数の指定は使いません。</p>`:''}<div class="pill-row quick-count">${(E?[10,20,30,50]:[10,20,50,100]).map(n=>`<button class="btn small ${S.count===n?'chosen':''}" data-size="${n}">${n}問</button>`).join('')}</div>${E?'':`<input id="count" type="number" min="1" max="100" value="${S.count}">`}</div>
  ${E?'':`${collectionMarkup()}${difficultyMarkup()}<div class="form-field"><label for="test-seed">テスト番号</label><input id="test-seed" value="${esc(S.seed)}" maxlength="8" inputmode="numeric"><button class="text-btn" id="new-seed">別の問題にする</button></div>
  <div class="form-field"><label for="order">出題順</label><select id="order"><option value="format" ${S.order==='format'?'selected':''}>形式ごとにまとめる</option><option value="step" ${S.order==='step'?'selected':''}>ステップアップ（やさしい形式から）</option><option value="stepSame" ${S.order==='stepSame'?'selected':''}>ステップアップ（同じ文で段階を追う）</option><option value="mixed" ${S.order==='mixed'?'selected':''}>混ぜる</option></select></div>`}
  <hr class="divider"><div class="summary"><div>${esc(title())} · 今回の出題</div><div class="summary-number">${plan.items.length}<small>問</small></div>

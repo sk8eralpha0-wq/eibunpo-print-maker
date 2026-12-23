@@ -312,3 +312,6 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-weight b{font-weight:600;text-align:right;color:var(--st-muted)}
 .st-level{align-self:flex-start}
 @media print{body.studio-on{background:#fff!important}}   /* 2026-12-19：画面の灰色の背景を印刷しない */
+.st-set .st-step-count{grid-template-columns:repeat(5,1fr)}
+.st-step-count+.st-count-note{margin-top:6px;align-self:flex-start}
+.st-title-old{margin:0;font-size:12.5px;color:var(--st-muted);line-height:1.6}
