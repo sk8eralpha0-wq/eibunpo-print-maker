@@ -95,7 +95,7 @@ const OBJ_PRON=/^(me|us|him|her|them|you)$/,DIRECT={
  'ORDER-02':(a,b)=>/^(do|does|did|is|are|am|was|were|can|will|have|has|shall|may|must|should|could|would|don't|doesn't|didn't|isn't|aren't|wasn't|weren't)\b/.test(a)&&!/^(who|what)$/i.test(b)||/^(do|does|did|is|are|was|were|can|will) \w/.test(a),
  'PERF-01':(a,b,p)=>/^(have|has|haven't|hasn't)\b/.test(a)||(/\b(have|has|haven't|hasn't)\b/i.test(p)&&!/ing$|^(since|for|times|many|once|twice|just|already|yet|any|some|ever|never|long|how long|when|did)$/.test(a)),
  'PERF-03':(a,b,p)=>/\b(have|has|haven't|hasn't)\b/i.test(p),
- 'VERB-06':a=>a==='at','PAT-04':a=>OBJ_PRON.test(a),'PAT-05':a=>OBJ_PRON.test(a),'VERB-10':a=>OBJ_PRON.test(a),
+ 'VERB-06':a=>/^(look(s|ed|ing)? )?at$/.test(a),'PAT-04':a=>OBJ_PRON.test(a),'PAT-05':a=>OBJ_PRON.test(a),'VERB-10':a=>OBJ_PRON.test(a),
  'FUT-02':a=>/^(am|is|are|was|were)( not)?( going to)?$/.test(a),'PASS-04':a=>a==='by',   // ここから4つは、直接問う題材を足した（content/new_families/13_direct.json）
  'VERB-04':a=>/^(talk(s|ed|ing)? )?(to|with)$/.test(a),'VERB-05':a=>/^(listen(s|ed|ing)? )?to$/.test(a),   // ここから7つは content/new_families/14_direct2.json
  'COMP-08':(a,b,p,q)=>/ as$/.test(a)&&(q.choices||[]).some(x=>/^not as .+ as$/.test(x)),'CONST-07':(a,b,p,q)=>bothIn(q,a,'so','very'),'CONJ-01':(a,b,p,q)=>bothIn(q,a,'because','so'),
@@ -782,11 +782,21 @@ function renderPreview(){
  main.querySelectorAll('[data-replace]').forEach(b=>b.onclick=()=>openReplacement(Number(b.dataset.replace)));
 
 }
+// 選択肢の説明から、くり返しを除く（2026-12-23）：すぐ上の解説と同じ文は外し、同じ説明の選択肢は1行にまとめ、全部に付く同じ文は最後に1回だけ書く
+const sentencesOf=s=>String(s||'').split(/(?<=。)/).map(x=>x.trim()).filter(Boolean);
+function choiceReasons(q){
+ const said=new Set(sentencesOf(q.explanation)),rows=Object.entries(q.choiceNotes||{}).map(([word,why])=>({word,why:sentencesOf(why).filter((x,i,a)=>!said.has(x)&&a.indexOf(x)===i)}));
+ const groups=[];for(const r of rows){const same=groups.find(g=>g.why.join('')===r.why.join(''));if(same)same.words.push(r.word);else groups.push({words:[r.word],why:r.why});}
+ let common=groups.length>1?groups[0].why.filter(x=>groups.every(g=>g.why.includes(x))):[];
+ if(common.length&&groups.some(g=>g.why.length===common.length))common=[];   // 外すと説明が空になる選択肢があるときは、そのまま
+ return {rows:groups.map(g=>({words:g.words,why:g.why.filter(x=>!common.includes(x)).join('')||'上の説明のとおり、ここには入りません。'})),common:common.join('')};
+}
+const PLAIN_REASON=new Set(['文中の一つの文法ルールを確かめます。','一つの語形変化のルールを確かめます。']);   // ほとんどの問題に付く決まり文句。紙には出さない
 function explanationDetail(q,item,printed=false){
  const notes=Object.entries(q.choiceNotes||{}),chosen=typeof item?.draft==='string'?notes.find(([word])=>strictNorm(word)===strictNorm(item.draft)):null;
- const reason=chosen&&!item.result?`<p class="chosen-reason"><b>選んだ「${esc(chosen[0])}」について</b><br>${esc(chosen[1])}</p>`:'';
- const content=notes.length?`<ul class="choice-reasons">${notes.map(([word,why])=>`<li><b>${esc(word)}</b>：${esc(why)}</li>`).join('')}</ul>`:'';
- return `<p class="decision-note">判断する内容：${esc(q.difficultyReason||'文の意味と文法の形を合わせて確認します。')}</p>${reason}${content?(printed?`<div class="print-reasons"><b>ほかの選択肢との違い</b>${content}</div>`:`<details class="answer-reasons"><summary>ほかの選択肢との違い</summary>${content}</details>`):''}`;
+ const reason=chosen&&!item.result?`<p class="chosen-reason"><b>選んだ「${esc(chosen[0])}」について</b><br>${esc(sentencesOf(chosen[1]).filter(x=>!sentencesOf(q.explanation).includes(x)).join('')||'上の説明のとおり、ここには入りません。')}</p>`:'';
+ const {rows,common}=choiceReasons(q),content=rows.length?`<ul class="choice-reasons">${rows.map(r=>`<li><b>${r.words.map(esc).join('・')}</b>：${esc(r.why)}</li>`).join('')}</ul>${common?`<p class="choice-common">${esc(common)}</p>`:''}`:'';
+ return `${printed&&PLAIN_REASON.has(q.difficultyReason)?'':`<p class="decision-note">判断する内容：${esc(q.difficultyReason||'文の意味と文法の形を合わせて確認します。')}</p>`}${reason}${content?(printed?`<div class="print-reasons"><b>ほかの選択肢との違い</b>${content}</div>`:`<details class="answer-reasons"><summary>ほかの選択肢との違い</summary>${content}</details>`):''}`;
 }
 function resetEdits(){S.editHistory=[];S.excluded=new Set();S.replacementIndex=null;}
 function rememberEdit(){S.editHistory.push({items:S.set.map(x=>({...x})),excluded:[...S.excluded]});if(S.editHistory.length>50)S.editHistory.shift();}
@@ -826,7 +836,7 @@ render();
 loadPresets().then(()=>{if(['builder','home'].includes(S.view))render();});
 
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={choiceReasons,sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 const mc=document.modelContext;
 if(mc?.registerTool){const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
  const tools=[
