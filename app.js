@@ -79,6 +79,19 @@ function patternOf(q){
  else key=en.replace(/[.?!,]/g,'').split(/\s+/).slice(0,3).map(w=>PERSON.test(w)?'NAME':/^(?:the|a|an|my|your|his|her|our|their|this|that)$/i.test(w)?'D':w.toLowerCase()).join(' ');
  PATTERN.set(q.family,key);return key;
 }
+// 文の形（主語・肯定か否定か疑問か・文末）。同じ形の文ばかりにならないように選ぶ（2026-12-23、第3回レビュー Phase 2）。
+// 例：She is singing … at the moment. と She is reading … at the moment. は、先頭3語はちがっても同じ形
+const FORM_SEEN=new Map();
+function shapeOf(q){
+ if(FORM_SEEN.has(q.family))return FORM_SEEN.get(q.family);
+ const en=String(q.en||''),w=en.replace(/[.?!,]/g,'').split(/\s+/),ask=/\?$/.test(en.trim());
+ const who=w.slice(0,ask?4:1).map(x=>x.toLowerCase().replace(/'(s|re|m|ve|ll|d)$/,'')).find(x=>/^(i|you|he|she|it|we|they|there|this|that|these|those)$/.test(x))||'N';
+ const kind=who+(ask?'?':/n't\b|\bnot\b|\bnever\b/i.test(en)?'-':'+'),end=w.slice(-2).join(' ').toLowerCase(),x={kind,end,all:kind+'|'+end};
+ FORM_SEEN.set(q.family,x);return x;
+}
+function variety(){const n=new Map(),g=k=>n.get(k)||0;return {
+ cost:q=>{const x=shapeOf(q);return g('p'+patternOf(q))*2+g('a'+x.all)*3+g('k'+x.kind)+g('e'+x.end);},
+ add:q=>{const x=shapeOf(q);for(const k of ['p'+patternOf(q),'a'+x.all,'k'+x.kind,'e'+x.end])n.set(k,g(k)+1);}};}
 // 並びを、同じ型が続かないように並べなおす（型ごとに順番に1つずつ取る）
 function spread(list,get=x=>x){const b=new Map();for(const x of list){const k=patternOf(get(x));if(!b.has(k))b.set(k,[]);b.get(k).push(x);}const out=[],qs=[...b.values()];let go=true;while(go){go=false;for(const g of qs)if(g.length){out.push(g.shift());go=true;}}return out;}
 // その問題が、つまずきを直接問うか（2026-12-18、UXレビュー）。空所・選択の答えに、つまずきの部分が入っているかで見る。
@@ -119,12 +132,12 @@ function buildStumbleSet(){
  if(!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
  if(!S.types.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
  if(max<S.stumbles.length)return {...base,items:[],issue:`選んだつまずき全部から出題するため、問題数を${S.stumbles.length}問以上にしてください。`};
- const queue=shuffle(pool,r),families=new Set(),chosen=[],missing=[],use=new Map();
+ const queue=shuffle(pool,r),families=new Set(),chosen=[],missing=[],vary=variety();
  for(const tag of S.stumbles){
   const kinds=[...S.types];let n=0;
   while(n<target[tag]){
    const ordered=[...kinds].sort((a,b)=>got[a]-got[b]);let picked=null;
-   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(measures(q,tag)?0:1)*1e9+(use.get(patternOf(q))||0)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];use.set(patternOf(picked),(use.get(patternOf(picked))||0)+1);break;}}   // 2026-12-18：同じ形式の中で、そのつまずきを直接問う問題を先に選ぶ（measures。形式の配分は変えない）
+   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(measures(q,tag)?0:1)*1e9+vary.cost(q)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];vary.add(picked);break;}}   // 2026-12-18：同じ形式の中で、そのつまずきを直接問う問題を先に選ぶ（measures。形式の配分は変えない）
    if(!picked)break;
    chosen.push({q:picked,tag});families.add(picked.family);got[picked.type]++;perTag[tag]++;n++;
   }
@@ -165,9 +178,9 @@ function buildStepSet(){
  // 1段の中を、範囲（つまずき・単元）ごとの割合で分ける（2026-12-23。それまでは割合の設定を見ずに順番に回していた）。
  // cands＝[{fam, scope, rs:その範囲の問題, late:後回しの度合い}]。同じ範囲の中では、つまずきを直接問う問題・まだ使っていない文の型を先に選ぶ。
  // 足りない範囲の分は、ほかの範囲で埋める
- const taken=new Set(),use=new Map();
- function takeOne(cands,k){let at=null,best=Infinity;cands.forEach((c,j)=>{if(c.scope!==k||taken.has(c.fam))return;const sc=c.late*1e12+(stumble&&c.rs.some(q=>!measures(q,k))?1e9:0)+(use.get(patternOf(c.rs[0]))||0)*100000+j;if(sc<best){best=sc;at=c;}});
-  if(at){taken.add(at.fam);const p=patternOf(at.rs[0]);use.set(p,(use.get(p)||0)+1);}return at;}
+ const taken=new Set(),vary=variety();
+ function takeOne(cands,k){let at=null,best=Infinity;cands.forEach((c,j)=>{if(c.scope!==k||taken.has(c.fam))return;const sc=(stumble&&c.rs.some(q=>!measures(q,k))?1e9:0)+(c.late*4+vary.cost(c.rs[0]))*100000+j;if(sc<best){best=sc;at=c;}});
+  if(at){taken.add(at.fam);vary.add(at.rs[0]);}return at;}
  function pick(cands,n){const left={...share},out=[];
   for(const quota of [true,false]){let go=true;while(out.length<n&&go){go=false;for(const k of scopes)if(out.length<n&&(!quota||left[k]>0)){const c=takeOne(cands,k);if(c){out.push(c);left[k]--;go=true;}}}}
   return out;}
@@ -175,7 +188,8 @@ function buildStepSet(){
  const push=(q,st,scope)=>{items.push({q,step:st.i,scope});got[q.type]=(got[q.type]||0)+1;if(stumble)perTag[scope]++;};
  const rowsFor=(rs,k)=>rs.filter(q=>scopesOf(q).includes(k)),perScope=make=>[...byFam].flatMap(([fam,rs])=>scopes.map(k=>make(fam,k,rowsFor(rs,k)))).filter(Boolean);
  if(S.order==='stepSame'){
-  // そのつまずき（単元）の問題が、多くの段にある題材から選ぶ。書きかえだけにつまずきが付く題材（She makes … → doesn't make）は後になる
+  // そのつまずき（単元）の問題が、多くの段にある題材を先に選ぶ。ただし同じ形の文ばかりになるなら、段が1つ足りない別の形の文を選ぶ（late*4 と vary.cost の比べ合い）。
+  // 書きかえだけにつまずきが付く題材（She makes … → doesn't make）は後になる
   const cands=perScope((fam,scope,rs)=>{const cover=steps.filter(st=>inStep(rs,st).length).length;return cover>1||cover&&steps.length===1?{fam,scope,rs,late:steps.length-cover}:null;}),picked=pick(cands,per);
   for(const st of steps){
    // 同じ文の問題がない段は、同じつまずき（単元）の別の文で補う
@@ -198,7 +212,7 @@ function buildSet(){
  const kinds=S.grade==='forms'?['word_form']:S.types,scopeKey=q=>S.grade==='forms'?q.category:q.unit;
  const scopes=S.grade==='forms'?S.morphs:S.units,max=requestedCount(),{target}=allocation(scopes,max);
  const queues=new Map(kinds.map(t=>[t,shuffle(pool.filter(q=>q.type===t),r)]));
- const unitUse=new Map(),use=new Map(),families=new Set(),chosen=[],got=Object.fromEntries(kinds.map(k=>[k,0]));
+ const unitUse=new Map(),vary=variety(),families=new Set(),chosen=[],got=Object.fromEntries(kinds.map(k=>[k,0]));
  const fail=issue=>({items:[],requested:max,got,pool,issue,target});
  if(S.goal==='forms'&&!scopes.length)return fail('練習する変形を1つ以上選んでください。');
  if(S.goal==='practice'&&scopes.length!==1)return fail('練習する単元・変形を1つ選んでください。');
@@ -211,8 +225,8 @@ function buildSet(){
  function take(k,scope){
   if(S.custom&&S.grade!=='forms'&&got[k]>=S.counts[k])return false;
   const list=queues.get(k)||[];let at=-1,best=Infinity;
-  list.forEach((q,i)=>{if(families.has(q.family)||(scope&&scopeKey(q)!==scope))return;const score=(use.get(patternOf(q))||0)*100000+(S.goal==='exam'?(q.contextual?-10:q.context?0:10)*1000+i:i);if(score<best){best=score;at=i;}});
-  if(at<0)return false;const q=list.splice(at,1)[0];use.set(patternOf(q),(use.get(patternOf(q))||0)+1);unitUse.set(scopeKey(q),(unitUse.get(scopeKey(q))||0)+1);chosen.push(q);families.add(q.family);got[k]++;return true;
+  list.forEach((q,i)=>{if(families.has(q.family)||(scope&&scopeKey(q)!==scope))return;const score=vary.cost(q)*100000+(S.goal==='exam'?(q.contextual?-10:q.context?0:10)*1000+i:i);if(score<best){best=score;at=i;}});
+  if(at<0)return false;const q=list.splice(at,1)[0];vary.add(q);unitUse.set(scopeKey(q),(unitUse.get(scopeKey(q))||0)+1);chosen.push(q);families.add(q.family);got[k]++;return true;
  }
  if(S.goal==='exam'){
   // Allocate scarce scopes first; each chosen question keeps its exact unit quota.
@@ -839,7 +853,7 @@ render();
 loadPresets().then(()=>{if(['builder','home'].includes(S.view))render();});
 
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={choiceReasons,sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={shapeOf,choiceReasons,sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 const mc=document.modelContext;
 if(mc?.registerTool){const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
  const tools=[
