@@ -88,6 +88,7 @@ const AFTER_BASE=new Set(['3S-07','3S-09','PAST-04','PAST-05','AUX-01','FUT-03',
 // 空所のすぐ前に would / will / don't などがあれば、その後ろの原形を問う問題（2026-12-23。If I ( had ) more time, I would … は would の後ろを問わない）
 const BEFORE_BASE={'SUBJ-02':/\b(would|could|might)( not)?$|\b(would|could)n't$/i,'FUT-03':/\bwill( not)?$|'ll$|\bwon't$/i,'GV-03':/\b(don't|do not)$/i,'IMP-02':/\b(don't|do not)$/i,'3S-07':/\b(doesn't|does not)$/i,'PAST-04':/\b(didn't|did not)$/i};
 // 答え（a）と空所の前（b）・英文（p）から、直接問う問題を見分けるつまずき（2026-12-23、残り237項目の点検で見つけた、選び方で直せる14項目）
+const bothIn=(q,a,x,y)=>(a===x||a===y)&&[x,y].every(w=>(q.choices||[]).includes(w));   // 2つの語の選び分け：両方が選択肢にあり、どちらかが正解
 const OBJ_PRON=/^(me|us|him|her|them|you)$/,DIRECT={
  'REL-01':a=>/^(who|which|that|whose)$/.test(a),'REL-02':a=>/^(who|which)$/.test(a),
  'REL-04':a=>!/^(who|which|that|whose|for|with|to|in|at|about|on|of|from|is|are|was|were|want|useful|looking|leaves|lives|tastes)$/.test(a),   // 関係詞節の中の動詞。関係代名詞・文末の前置詞・主文の動詞は別の力
@@ -96,7 +97,10 @@ const OBJ_PRON=/^(me|us|him|her|them|you)$/,DIRECT={
  'PERF-03':(a,b,p)=>/\b(have|has|haven't|hasn't)\b/i.test(p),
  'VERB-06':a=>a==='at','PAT-04':a=>OBJ_PRON.test(a),'PAT-05':a=>OBJ_PRON.test(a),'VERB-10':a=>OBJ_PRON.test(a),
  'FUT-02':a=>/^(am|is|are|was|were)( not)?( going to)?$/.test(a),'PASS-04':a=>a==='by',   // ここから4つは、直接問う題材を足した（content/new_families/13_direct.json）
- 'WH-02':a=>/^(do|does|did|is|are|was|were|can|will) \w/.test(a),'PREP-05':(a,b,p,q)=>['during','while'].every(x=>(q.choices||[]).includes(x)),
+ 'VERB-04':a=>/^(talk(s|ed|ing)? )?(to|with)$/.test(a),'VERB-05':a=>/^(listen(s|ed|ing)? )?to$/.test(a),   // ここから7つは content/new_families/14_direct2.json
+ 'COMP-08':(a,b,p,q)=>/ as$/.test(a)&&(q.choices||[]).some(x=>/^not as .+ as$/.test(x)),'CONST-07':(a,b,p,q)=>bothIn(q,a,'so','very'),'CONJ-01':(a,b,p,q)=>bothIn(q,a,'because','so'),
+ 'DET-05':(a,b,p,q)=>bothIn(q,a,'few','a few'),'DET-06':(a,b,p,q)=>bothIn(q,a,'little','a little'),
+ 'WH-02':a=>/^(do|does|did|is|are|was|were|can|will) \w/.test(a),'PREP-05':(a,b,p,q)=>bothIn(q,a,'during','while'),
  'COMP-03':a=>a==='than','SUBJ-06':a=>a==='were','CONJ-03':a=>a==='that',
  'PAT-01':(a,b)=>!/\b(a|an|the)$/i.test(b)&&!/^(became|got|getting)$/.test(a)};
 function measures(q,tag){
@@ -710,14 +714,14 @@ function drillQuestion(item,label){const q=Q.get(item.qid),ctx=paperContext(q),d
 }
 // ドリル形式の解答ページの先頭：丸付け用に、答えだけを大問ごとに並べる
 function answerList(heads){
- const short=(item)=>{const q=Q.get(item.qid);if(q.triplet)return q.answers.join(' → ');if(q.type==='fill_blank')return blankWords(q).join(' ');
+ const short=(item)=>{const q=Q.get(item.qid);if(q.triplet)return q.answers.join(' → ');if(q.type==='fill_blank')return [...new Set([blankWords(q).join(' '),...displayAnswers(q)])].join(' / ');/* 別解も出す（to / with、who / that。丸付けで×にしないため） */
   let a=(q.type==='composition'?'（例）':'')+q.answers[0];if(q.type==='reorder_extra')a+=`（不要：${q.extra}）`;if(q.type==='reorder_missing')a+=`（補う：${q.tokens[q.missingIndex]}）`;return a;};
  const groups=[];S.set.forEach((it,i)=>{const l=heads[i].answerLabel,[big,small]=l.includes('-')?l.split('-'):['',l];let g=groups.find(x=>x.big===big);if(!g)groups.push(g={big,rows:[]});g.rows.push(`<span><b>${esc(small)}</b> ${esc(short(it))}</span>`);});
  return `<div class="d-answer-list">${groups.map(g=>`<div class="d-answer-row"><span class="d-big-no">${esc(g.big)}</span><div>${g.rows.join('')}</div></div>`).join('')}</div>`;
 }
 function paperItem(item,i,h){return S.layout==='drill'?drillQuestion(item,h.label):paperQuestion(item,i,h.showInstr);}
 // 簡単な解説（2026-12-18）：正解と、文法のきまりを1つだけ（選択肢ごとの説明・別解・採点の観点は出さない。生徒に配る用）
-function briefAnswer(item,i,label){const q=Q.get(item.qid),a=displayAnswers(q),first=String(q.explanation||'').split(/(?<=。)/)[0];return `<article class="paper-answer brief"><b>${esc(label)} ${esc(q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+a[0])}</b>${first?`<p>${esc(first)}</p>`:''}</article>`;}
+function briefAnswer(item,i,label){const q=Q.get(item.qid),a=displayAnswers(q),first=String(q.explanation||'').split(/(?<=。)/)[0];return `<article class="paper-answer brief"><b>${esc(label)} ${esc(q.type==='fill_blank'?blankPrompt(q,true):(q.type==='composition'?'解答例：':'')+a[0])}</b>${q.type==='fill_blank'&&a.length>1?`<p>別解：${a.slice(1).map(esc).join(' ／ ')}</p>`:''}${first?`<p>${esc(first)}</p>`:''}</article>`;}
 function answersBody(heads){return answerList(heads)+(S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join(''));}
 // 単語リスト：その枚に出る語の意味（基本語・選択肢・空所の答えは載せない。答えにつながらないように）
 const GL=window.GLOSSARY||{m:{},f:{}};
