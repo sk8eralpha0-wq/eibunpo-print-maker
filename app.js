@@ -95,10 +95,12 @@ const OBJ_PRON=/^(me|us|him|her|them|you)$/,DIRECT={
  'PERF-01':(a,b,p)=>/^(have|has|haven't|hasn't)\b/.test(a)||(/\b(have|has|haven't|hasn't)\b/i.test(p)&&!/ing$|^(since|for|times|many|once|twice|just|already|yet|any|some|ever|never|long|how long|when|did)$/.test(a)),
  'PERF-03':(a,b,p)=>/\b(have|has|haven't|hasn't)\b/i.test(p),
  'VERB-06':a=>a==='at','PAT-04':a=>OBJ_PRON.test(a),'PAT-05':a=>OBJ_PRON.test(a),'VERB-10':a=>OBJ_PRON.test(a),
+ 'FUT-02':a=>/^(am|is|are|was|were)( not)?( going to)?$/.test(a),'PASS-04':a=>a==='by',   // ここから4つは、直接問う題材を足した（content/new_families/13_direct.json）
+ 'WH-02':a=>/^(do|does|did|is|are|was|were|can|will) \w/.test(a),'PREP-05':(a,b,p,q)=>['during','while'].every(x=>(q.choices||[]).includes(x)),
  'COMP-03':a=>a==='than','SUBJ-06':a=>a==='were','CONJ-03':a=>a==='that',
  'PAT-01':(a,b)=>!/\b(a|an|the)$/i.test(b)&&!/^(became|got|getting)$/.test(a)};
 function measures(q,tag){
- if(DIRECT[tag])return (q.type!=='choice_inline'&&q.type!=='fill_blank')||DIRECT[tag](String(q.answers?.[0]||'').toLowerCase().trim(),String(q.prompt||'').split(/[(（]\s*　/)[0].trim(),String(q.prompt||''));
+ if(DIRECT[tag])return (q.type!=='choice_inline'&&q.type!=='fill_blank')||DIRECT[tag](String(q.answers?.[0]||'').toLowerCase().trim(),String(q.prompt||'').split(/[(（]\s*　/)[0].trim(),String(q.prompt||''),q);
  if(!AFTER_BASE.has(tag)&&!USE_AUX.has(tag))return true;
  if(q.type==='en_to_ja')return false;
  if(q.type!=='choice_inline'&&q.type!=='fill_blank')return true;
