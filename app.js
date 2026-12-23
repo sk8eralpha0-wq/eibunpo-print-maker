@@ -85,11 +85,14 @@ function spread(list,get=x=>x){const b=new Map();for(const x of list){const k=pa
 // 「〜の後を原形に戻せない」は答えに動詞が入っているとき、「do / does / did などを使えない」は答えにその語が入っているとき。英文和訳は形を問わない
 const AUXW=new Set(["do","does","did","don't","doesn't","didn't","not","can","can't","cannot","will","won't","must","may","should","could","would","is","are","am","was","were","isn't","aren't","wasn't","weren't","be","to","let's"]);
 const AFTER_BASE=new Set(['3S-07','3S-09','PAST-04','PAST-05','AUX-01','FUT-03','GV-03','IMP-02','SUBJ-02','INF-01']),USE_AUX=new Set(['3S-06','3S-08','PAST-07','GV-04','AUX-11','AUX-12']);
+// 空所のすぐ前に would / will / don't などがあれば、その後ろの原形を問う問題（2026-12-23。If I ( had ) more time, I would … は would の後ろを問わない）
+const BEFORE_BASE={'SUBJ-02':/\b(would|could|might)( not)?$|\b(would|could)n't$/i,'FUT-03':/\bwill( not)?$|'ll$|\bwon't$/i,'GV-03':/\b(don't|do not)$/i,'IMP-02':/\b(don't|do not)$/i,'3S-07':/\b(doesn't|does not)$/i,'PAST-04':/\b(didn't|did not)$/i};
 function measures(q,tag){
  if(!AFTER_BASE.has(tag)&&!USE_AUX.has(tag))return true;
  if(q.type==='en_to_ja')return false;
  if(q.type!=='choice_inline'&&q.type!=='fill_blank')return true;
  const w=String(q.answers?.[0]||'').toLowerCase().split(/\s+/).filter(Boolean);
+ if(BEFORE_BASE[tag]){const before=String(q.prompt||'').split(/[(（]\s*　/)[0].trim();return BEFORE_BASE[tag].test(before)||(w.some(x=>AUXW.has(x))&&w.some(x=>!AUXW.has(x)));}
  return AFTER_BASE.has(tag)?w.some(x=>!AUXW.has(x)):w.some(x=>AUXW.has(x));
 }
 function buildStumbleSet(){
