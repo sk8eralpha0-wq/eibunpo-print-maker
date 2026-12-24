@@ -313,11 +313,24 @@ function stumbleList() {
     }).join('') +
     `<p class="st-note">数字は題材（英文）の数です。分類が確定した問題だけが出ます。</p>`;
 }
+// ここまでの復習（2026-12-24）：見ている学年で選んだ単元のうち、いちばん後の単元まで。add は、まだ選んでいない前の単元
+function upTo() {
+  const list = D.units.filter(u => u.grade === st.rangeGrade).sort((a, b) => a.order - b.order), last = list.findLast(u => st.range.includes(u.id));
+  const all = last ? list.filter(u => u.order <= last.order) : []; return { last, all, add: all.filter(u => !st.range.includes(u.id)) };
+}
+function pickUpTo() {
+  const { all, add } = upTo(); if (!add.length) return;
+  const ids = all.map(u => u.id), at = Math.min(...st.range.map((id, i) => ids.includes(id) ? i : Infinity));
+  st.range = [...st.range.slice(0, at), ...ids, ...st.range.slice(at).filter(id => !ids.includes(id))]; st.avoid = null;   // 単元の番号の順に並べる
+  const more = COUNTS.find(c => c >= st.range.length);   // どの単元からも1問は出すので、単元の数より少なければ増やす
+  if (!customOn() && !isStepOrder() && more && st.count < st.range.length) { st.count = more; GE.toast(`${st.range.length}単元から出すため、問題数を${more}問にしました。`); }
+  renderMain(); rebuild();
+}
 function rangeMain() {
-  const list = D.units.filter(u => u.grade === st.rangeGrade);
-  return head('単元・テスト範囲から作る', '単元を1つ選ぶとその単元の練習、いくつか選ぶと単元を同じ割合で混ぜたテストになります。') +
+  const list = D.units.filter(u => u.grade === st.rangeGrade), to = upTo(), no = u => String(u.order).padStart(2, '0');
+  return head('単元・テスト範囲から作る', '単元を1つ選ぶとその単元の練習、いくつか選ぶと単元を同じ割合で混ぜたテストになります。「ここまでの復習」で、選んだ単元までをまとめて選べます。') +
     `${st.range.length ? `<div class="st-picked"><span class="st-picked-label">${st.range.length === 1 ? '単元練習' : `テスト範囲（${st.range.length}単元）`}</span>${st.range.map(id => `<button class="st-chip" data-st-runit="${id}" aria-label="${esc(unitLabel(unitById(id)))}を外す">${esc(unitLabel(unitById(id)))}<span aria-hidden="true">×</span></button>`).join('')}<button class="st-link" id="st-clear">すべて外す</button></div>` : '<div class="st-picked st-picked-none">まだ選んでいません（下の一覧から選べます）</div>'}
-    <div class="st-filters">${gradeTabs(st.rangeGrade, 'data-st-rgrade', false)}<button class="st-link" id="st-range-all">この学年をすべて選ぶ</button></div>
+    <div class="st-filters">${gradeTabs(st.rangeGrade, 'data-st-rgrade', false)}<button class="st-link" id="st-up-to" ${to.add.length ? '' : 'disabled'} title="${to.add.length ? `中${st.rangeGrade}のはじめから「${esc(to.last.title)}」までを、まとめて選びます` : '単元を1つ選ぶと、その学年のはじめからそこまでをまとめて選べます'}">ここまでの復習${to.all.length > 1 ? `（${no(to.all[0])}〜${no(to.last)}）` : ''}</button><button class="st-link" id="st-range-all">この学年をすべて選ぶ</button></div>
     <div class="st-rows st-units">${list.map(u => { const on = st.range.includes(u.id); return `<button class="st-row ${on ? 'on' : ''}" data-st-runit="${u.id}" aria-pressed="${on}"><span class="st-check" aria-hidden="true"></span><span class="st-row-no st-tile g-${u.grade}">${String(u.order).padStart(2, '0')}</span><span class="st-row-text">${esc(u.title)}<small>${esc(u.topics?.[0] || '')}</small></span><span class="st-row-n num">${unitFamilies(u.id)}</span></button>`; }).join('')}</div><p class="st-note">数字は、その単元で使える英文の数です。</p>`;
 }
 function bindMain() {
@@ -327,6 +340,7 @@ function bindMain() {
   m.querySelectorAll('[data-st-browse]').forEach(b => b.onclick = () => { st.browse = b.dataset.stBrowse; renderMain(); });
   m.querySelectorAll('[data-st-rgrade]').forEach(b => b.onclick = () => { st.rangeGrade = Number(b.dataset.stRgrade); renderMain(); });
   m.querySelectorAll('[data-st-runit]').forEach(b => b.onclick = () => { toggle(st.range, b.dataset.stRunit); st.avoid = null; renderMain(); rebuild(); });
+  $('#st-up-to')?.addEventListener('click', pickUpTo);
   $('#st-range-all')?.addEventListener('click', () => { const ids = D.units.filter(u => u.grade === st.rangeGrade).map(u => u.id); const all = ids.every(id => st.range.includes(id)); st.range = st.range.filter(id => !ids.includes(id)); if (!all) st.range.push(...ids); renderMain(); rebuild(); });
   $('#st-clear')?.addEventListener('click', () => { if (st.view === 'stumble') st.stumbles = []; else st.range = []; renderMain(); rebuild(); });
   const q = $('#st-query'); let timer;
