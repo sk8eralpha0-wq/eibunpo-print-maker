@@ -5,7 +5,7 @@
 const GE = window.GE, D = GE.D, Q = GE.Q;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const root = $('#studio'), legacy = $('#legacy');
+const root = $('#studio');
 const PUBLIC = !!window.PUBLIC_SITE;
 try { const l = localStorage.getItem('grammar-print-layout'); if (l === 'drill' || l === 'card') GE.S.layout = l; } catch { /* 保存できないブラウザ */ }   // 公開ページ（GitHub Pages）で開いているとき
 const COUNTS = [10, 20, 30, 50], CHECK_COUNTS = [[0, '付けない'], [5, '5問'], [10, '10問']], STEP_COUNTS = [3, 5, 8, 10, 15];   // STEP_COUNTS：ステップアップの1段の問題数
@@ -215,10 +215,9 @@ function render() {
     <div class="st-nav-label">記録</div>
     ${navButton('presets', '保存した条件', st.presets.length)}${navButton('history', '作ったプリント', st.history.length)}
     <div class="st-nav-spacer"></div>
-    <details class="st-nav-tools" ${toolsOpen ? 'open' : ''}><summary>管理・その他</summary>
-      ${PUBLIC ? '' : navButton('review', '問題のチェック', fixCount() ? `要修正 ${fixCount()}` : 0)}
-      <button class="st-nav-item st-nav-more" id="st-legacy">その他の機能<small>画面練習・変形練習・入試実戦</small></button>
-    </details>
+    ${PUBLIC ? '' : `<details class="st-nav-tools" ${toolsOpen ? 'open' : ''}><summary>管理</summary>
+      ${navButton('review', '問題のチェック', fixCount() ? `要修正 ${fixCount()}` : 0)}
+    </details>`}
   </aside>
   <div class="st-center">
     <div class="st-tabs" id="st-tabs" role="tablist" ${isMake() ? '' : 'hidden'}></div>
@@ -228,8 +227,7 @@ function render() {
   <section class="st-preview" id="st-preview" ${hasSide() ? '' : 'hidden'}></section><div class="st-dock" id="st-dock" hidden></div>`;
   root.classList.toggle('st-wide', !hasSide());
   root.querySelectorAll('[data-st-view]').forEach(b => b.onclick = () => { switchView(b.dataset.stView); });
-  $('#st-legacy').onclick = openLegacy;
-  root.querySelector('.st-nav-tools>summary').onclick = e => { st.toolsOpen = !e.currentTarget.parentElement.open; };   // toggle は少し遅れて届くので、起動直後の描き直しで閉じてしまう
+  const tools = root.querySelector('.st-nav-tools>summary'); if (tools) tools.onclick = e => { st.toolsOpen = !e.currentTarget.parentElement.open; };   // toggle は少し遅れて届くので、起動直後の描き直しで閉じてしまう
   renderMain();
   if (isMake()) renderPreview();
   if (st.view === 'review') renderReviewDetail();
@@ -657,16 +655,6 @@ function printNow(part = '') {   // part：questions（問題だけ）・answers
   if (!again) saveHistory();
 }
 window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
-function openLegacy() {
-  if (isMake() && hasSelection()) applyToEngine();
-  Object.assign(GE.S, { studioPractice: false, easy: false, onePage: false, setLabel: '', view: 'builder' });
-  showLegacy(); GE.render(); window.scrollTo(0, 0);
-}
-function showLegacy() { root.hidden = true; legacy.hidden = false; document.body.classList.remove('studio-on'); window.scrollTo(0, 0); }
-function showStudio() { legacy.hidden = true; root.hidden = false; document.body.classList.add('studio-on'); }
-window.STUDIO = { returnFromPractice() { showStudio(); renderPreview(); } };
-$('#legacy-back').onclick = () => { GE.S.studioPractice = false; showStudio(); render(); if (isMake()) rebuild(); };
-
 // ---------- saved conditions / history (this Mac only)
 const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne });
 function restore(s) {

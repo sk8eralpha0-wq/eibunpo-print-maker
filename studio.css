@@ -180,10 +180,6 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-blank{background:var(--st-surface);border:1px dashed var(--st-line-strong);border-radius:12px;padding:28px;text-align:center;color:var(--st-muted)}
 .st-blank h2{font-size:16px;margin:0 0 6px;color:var(--st-text)}
 
-/* old full screen, opened from その他の機能 */
-.legacy-bar{position:sticky;top:0;z-index:20;background:#1e2633;padding:8px 16px}
-.legacy-back{border:0;background:none;color:#fff;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-
 .st-jump{display:none}
 @media(max-width:1180px){.studio{grid-template-columns:180px minmax(0,1fr) 300px}.st-main{padding:24px}.st-tabs{padding:12px 24px 0}}
 @media(max-width:980px){
@@ -204,7 +200,7 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
  .st-rows,.st-units,.st-cards{grid-template-columns:1fr}
  .st-q-actions{opacity:1}
 }
-@media print{.studio,#legacy .legacy-bar{display:none!important}}
+@media print{.studio{display:none!important}}
 
 /* 問題のチェック */
 .st-rv-progress{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;margin:0 0 14px;padding:12px 14px;background:var(--st-surface);border:1px solid var(--st-line);border-radius:var(--st-radius);font-size:14px;color:var(--st-muted)}
