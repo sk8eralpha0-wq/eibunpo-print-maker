@@ -317,3 +317,16 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-title-old{margin:0;font-size:12.5px;color:var(--st-muted);line-height:1.6}
 .st-step-check{align-self:flex-start}
 .st-step-check+.st-meta{margin:4px 0 0}
+/* 2026-12-24 Phase 3：設定のまとまり・ページ数・最初に戻す */
+.st-set-group{border-top:1px solid var(--st-line);padding-top:10px}
+.st-set-group>summary{display:flex;align-items:baseline;gap:8px;cursor:pointer;list-style:none;font-size:14px;padding:4px 0;border-radius:6px}
+.st-set-group>summary::-webkit-details-marker{display:none}
+.st-set-group>summary::before{content:'';width:6px;height:6px;border-right:2px solid var(--st-faint);border-bottom:2px solid var(--st-faint);transform:translateY(-2px) rotate(-45deg);transition:transform .15s;flex:none;margin:0 2px}
+.st-set-group[open]>summary::before{transform:translateY(-3px) rotate(45deg)}
+.st-set-group>summary b{font-weight:600;white-space:nowrap}
+.st-set-group>summary small{color:var(--st-muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.st-set-group[open]>summary small{display:none}
+.st-set-body{display:flex;flex-direction:column;gap:14px;padding:8px 0 4px}
+.st-pages{margin:0;text-align:center;font-size:13.5px;font-weight:600;color:var(--st-text)}
+.st-reset{align-self:flex-start;font-size:13px}
+.st-reset-done{margin:0;font-size:13px;color:var(--st-muted)}
