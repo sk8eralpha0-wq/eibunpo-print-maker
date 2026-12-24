@@ -465,16 +465,25 @@ function wordEntries(items){
  }
  return [...out.values()].sort((a,b)=>a.w.localeCompare(b.w,'en',{sensitivity:'base'}));
 }
+// 単語リストの QR コード（2026-12-24）：スマホで英単語テストを開き、このプリントの単語だけをカードと4択で練習できる。
+// w= は語の番号を2文字ずつで表す（英単語テストの src/core/share.js の packNos と同じ）。生徒の情報は入れない
+const DRILL_URL='https://sk8eralpha0-wq.github.io/eitango-test/',DRILL_MAX=65,DRILL_MIN=5;
+const DRILL_NO=new Map([...Object.entries(GL.n||{}),...GL.p.map(p=>[p[0],p[2]])]);
+function drillLink(entries){
+ const c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',nos=[...new Set(entries.map(e=>DRILL_NO.get(e.w)).filter(Boolean))].sort((a,b)=>a-b);
+ return nos.length<DRILL_MIN||nos.length>DRILL_MAX?null:{n:nos.length,url:`${DRILL_URL}#d=integrated&w=${nos.map(x=>c[x>>6]+c[x&63]).join('')}&dir=en-ja&q=20`};}
 function wordSheets(name){
  const all=wordEntries(S.set);if(!all.length)return '';
  const wide=s=>[...s].reduce((n,c)=>n+(c.charCodeAt(0)<256?.55:1),0),B5=S.paper==='B5',large=S.textSize==='large';
- const perLine=(B5?12.5:15)/(large?1.18:1),enLine=(B5?8.2:9.8)/(large?1.18:1),room=Math.floor((B5?31:37)/(large?1.18:1));   // 1段に入る行数
+ const perLine=(B5?12.5:15)/(large?1.18:1),enLine=(B5?8.2:9.8)/(large?1.18:1),room=Math.floor((B5?27.5:33.5)/(large?1.18:1));   // 1段に入る行数
  const lines=e=>Math.max(Math.ceil(wide(e.m)/perLine),Math.ceil(wide(e.w+(e.forms.size?`（${[...e.forms].join('・')}）`:''))/enLine));
  const cols=[[]];let used=0;const total=all.reduce((n,e)=>n+lines(e)+.35,0),goal=total<=room*2?Math.max(total/2,8):room;   // 1枚で足りるときは、左右の段をそろえる
  for(const e of all){const h=lines(e)+.35;if(used+h>(cols.length===1&&total<=room*2?goal+1:room)&&cols.at(-1).length){cols.push([]);used=0;}cols.at(-1).push(e);used+=h;}
  const pages=[];for(let i=0;i<cols.length;i+=2)pages.push(cols.slice(i,i+2));
+ const known=all.filter(e=>DRILL_NO.has(e.w)),parts=Math.max(1,Math.ceil(known.length/DRILL_MAX));   // 1つに入りきらないときは、同じくらいの数に分けて、1枚に1つずつ付ける
+ const drill=k=>{const d=k<parts?drillLink(known.slice(Math.round(k*known.length/parts),Math.round((k+1)*known.length/parts))):null;return d?`<div class="w-qr"><p><b>スマホで練習${parts>1?` ${k+1}／${parts}`:''}</b><br>このプリントの単語${parts>1?'から':''}${d.n}語を、カードと4択で練習できます。</p>${window.makeQRSvg(d.url)}</div>`:'';};
  const row=e=>`<li><span lang="en">${esc(e.w)}${e.forms.size?`<small>（${[...e.forms].map(esc).join('・')}）</small>`:''}</span><span>${esc(e.m)}</span></li>`;
- return pages.map((p,k)=>`<section class="words-page${large?' t-large':''}"><header><h2>単語リスト</h2>${name?`<span class="w-name">${esc(name)}</span>`:''}<p>${setMark()}${pages.length>1?`${k+1}／${pages.length}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${all.length}語</p></header><div class="w-cols">${p.map(c=>`<ul>${c.map(row).join('')}</ul>`).join('')}</div></section>`).join('');
+ return pages.map((p,k)=>`<section class="words-page${large?' t-large':''}"><header><h2>単語リスト</h2>${name?`<span class="w-name">${esc(name)}</span>`:''}<p>${setMark()}${pages.length>1?`${k+1}／${pages.length}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${all.length}語</p>${drill(k)}</header><div class="w-cols">${p.map(c=>`<ul>${c.map(row).join('')}</ul>`).join('')}</div></section>`).join('');
 }
 // 1枚に入れる問題（2026-12-19）：10問（大きめの文字は7問・広い解答欄は8問）を上限に、実際の高さで詰める。
 // 英作文や並べかえが多い枚を10問のまま縮めると、B5 では文字が半分近くまで小さくなっていたため。
@@ -556,5 +565,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={drillLink,wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();

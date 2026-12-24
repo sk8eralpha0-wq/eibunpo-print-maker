@@ -243,10 +243,14 @@
 #print-root>.words-page{font-family:"Hiragino Sans","Yu Gothic",sans-serif;color:#111;break-before:page;page-break-before:always;break-after:page;page-break-after:always;break-inside:avoid}
 #print-root>.words-page:last-child{break-after:auto;page-break-after:auto}
 #print-root>.words-page+.words-page,#print-root>.d-page+.words-page{break-before:auto;page-break-before:auto}
-#print-root .words-page header{display:flex;align-items:baseline;gap:4mm;margin:0 0 3mm;padding:0 0 1.5mm;border-bottom:.4mm solid #222}
+#print-root .words-page header{display:flex;flex-wrap:wrap;align-items:baseline;gap:1.5mm 4mm;position:relative;margin:0 0 3mm;padding:0 0 1.5mm;border-bottom:.4mm solid #222}
 #print-root .words-page h2{font-size:13pt;margin:0;color:#111}
 #print-root .words-page .w-name{font-size:11pt}
-#print-root .words-page header p{margin:0 0 0 auto;font-size:8pt;color:#555}
+#print-root .words-page header>p{margin:0;width:100%;font-size:8pt;color:#555}
+#print-root .words-page header:has(.w-qr){min-height:25mm;padding-right:62mm}
+#print-root .w-qr{position:absolute;right:0;top:-1mm;display:flex;align-items:center;gap:2.5mm}
+#print-root .w-qr p{margin:0;width:33mm;font-size:8pt;line-height:1.5;color:#111}#print-root .w-qr b{font-size:9pt}
+#print-root .w-qr svg{width:25mm;height:25mm;flex:none}
 #print-root .w-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 7mm;align-items:start}
 #print-root .w-cols ul{list-style:none;margin:0;padding:0}
 #print-root .w-cols li{display:grid;grid-template-columns:39% 1fr;gap:2mm;align-items:baseline;padding:.75mm 0;border-bottom:.2mm solid #ccc;font-size:10pt;line-height:1.42}
