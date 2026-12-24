@@ -194,12 +194,6 @@
 /* 右端の枠・点数欄が用紙の端で切れないよう、少し内側に寄せる */
 #print-root .d-page{box-sizing:border-box;padding:0 2.5mm 0 .5mm}
 .d-band-label{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-/* 単語リスト（各ページの下） */
-.d-vocab{margin-top:10px;padding-top:6px;border-top:1px solid #999;font-size:12px;line-height:1.6;color:#222;display:flex;flex-wrap:wrap;gap:2px 14px}
-.d-vocab b{width:100%;font-size:12px}
-.d-vocab [lang=en]{font-family:Century,"Times New Roman",serif;font-weight:bold}
-#print-root .d-vocab{font-size:8.5pt;margin-top:3mm;padding-top:1.5mm;border-top:.3mm solid #666;gap:.5mm 4mm}
-#print-root .d-vocab b{font-size:9pt}
 .check-row{display:flex;align-items:center;gap:6px;min-height:38px}
 /* 2026-12-18：文字を大きめ（t-large。1枚7問）・解答欄を広め（a-wide。1枚8問）。問題が減った分の余白は fitSheets() が小問の間に配る。
    .d-page と同じく画面でも効かせる（fitSheets が画面で高さを測るため） */
@@ -245,3 +239,17 @@
 #print-root .t-top-row:first-of-type{border-top:0}
 #print-root .t-top-name{display:flex;justify-content:space-between;gap:4mm}
 #print-root .answers-page.t-large .teacher p,#print-root .answers-page.t-large .t-wrong,#print-root .answers-page.t-large .t-top p{font-size:11pt}
+/* 2026-12-24：別紙の単語リスト */
+#print-root>.words-page{font-family:"Hiragino Sans","Yu Gothic",sans-serif;color:#111;break-before:page;page-break-before:always;break-after:page;page-break-after:always;break-inside:avoid}
+#print-root>.words-page:last-child{break-after:auto;page-break-after:auto}
+#print-root>.words-page+.words-page,#print-root>.d-page+.words-page{break-before:auto;page-break-before:auto}
+#print-root .words-page header{display:flex;align-items:baseline;gap:4mm;margin:0 0 3mm;padding:0 0 1.5mm;border-bottom:.4mm solid #222}
+#print-root .words-page h2{font-size:13pt;margin:0;color:#111}
+#print-root .words-page .w-name{font-size:11pt}
+#print-root .words-page header p{margin:0 0 0 auto;font-size:8pt;color:#555}
+#print-root .w-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 7mm;align-items:start}
+#print-root .w-cols ul{list-style:none;margin:0;padding:0}
+#print-root .w-cols li{display:grid;grid-template-columns:39% 1fr;gap:2mm;align-items:baseline;padding:.75mm 0;border-bottom:.2mm solid #ccc;font-size:10pt;line-height:1.42}
+#print-root .w-cols [lang=en]{font-family:Century,"Times New Roman",serif;font-size:11.5pt;line-height:1.235;overflow-wrap:anywhere}
+#print-root .w-cols small{font-size:9pt}
+#print-root .words-page.t-large li{font-size:12pt}#print-root .words-page.t-large [lang=en]{font-size:13.5pt}#print-root .words-page.t-large small{font-size:10.5pt}

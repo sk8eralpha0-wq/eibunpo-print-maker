@@ -32,7 +32,7 @@ const nz=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const SYNONYMS={'受け身':['PASS'],'受動態':['PASS'],'される':['PASS'],'三単現':['3S'],'3単現':['3S'],'三人称':['3S'],'現在完了':['PERF','PERFP'],'完了形':['PERF','PERFP'],'経験':['PERF-04'],'継続':['PERF-05','PERFP'],'関係代名詞':['REL'],'関代':['REL'],'関係詞':['REL'],'不定詞':['INF','CONST'],'to不定詞':['INF'],'動名詞':['GER'],'ing形':['GER','PART','PROG'],'分詞':['PART'],'後置修飾':['PART','REL'],'比較':['COMP'],'比較級':['COMP'],'最上級':['COMP'],'同等比較':['COMP-05','COMP-08','COMP-09'],'進行形':['PROG','PPROG'],'過去':['PAST','PPROG'],'過去形':['PAST'],'不規則動詞':['PAST-03'],'未来':['FUT'],'will':['FUT'],'begoingto':['FUT'],'助動詞':['AUX'],'can':['AUX'],'must':['AUX'],'haveto':['AUX'],'接続詞':['CONJ'],'前置詞':['PREP'],'疑問詞':['WH'],'間接疑問':['IQ'],'付加疑問':['WH-08','WH-09'],'仮定法':['SUBJ'],'wish':['SUBJ-03'],'命令文':['IMP'],'be動詞':['BE'],'一般動詞':['GV'],'冠詞':['ART'],'複数形':['NOUN'],'名詞':['NOUN'],'代名詞':['PRO'],'所有':['PRO'],'目的格':['PRO'],'there':['THERE'],'文型':['PAT'],'svoo':['PAT'],'svoc':['PAT'],'形容詞':['POS'],'副詞':['POS'],'some':['DET'],'any':['DET'],'sothat':['CONST-03'],'too':['CONST-01'],'enough':['CONST-02'],'because':['CONJ-01'],'although':['CONJ-07'],'when':['CONJ-02','WH'],'if':['CONJ-02','CONJ-04','SUBJ'],'that節':['CONJ-03'],'否定文':['BE-03','GV-03','3S-06','3S-07','PAST-04','AUX-11','IMP-02'],'疑問文':['BE-04','GV-04','3S-08','3S-09','PAST-05','PAST-07']};
 function searchTargets(query){const q=nz(query);if(!q)return null;const ids=new Set();for(const [k,v] of Object.entries(SYNONYMS)){const kk=nz(k);if(q.includes(kk)||(q.length>=2&&kk.includes(q)))v.forEach(x=>ids.add(x));}const units=D.units.filter(u=>nz(u.title).includes(q));return {q,ids,units};}
 function tagMatches(t,st){if(!st)return true;const tag=STAG.get(t);if(nz(tag.label+' '+t+' '+(SUNIT.get(tag.unit)?.name||'')).includes(st.q))return true;for(const x of st.ids)if(x===t||x===tag.unit)return true;return st.units.some(u=>UNIT_TAGS.get(u.id)?.has(t));}
-const S={layout:'drill',collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',stepCount:10,stepCheck:0,paper:'A4',output:'both',space:'compact',vocab:false,set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
+const S={layout:'drill',collection:'all',entranceKind:'all',editHistory:[],excluded:new Set(),replacementIndex:null,guideSection:'plural',view:'builder',grade:1,goal:'practice',shape:'all',point:'all',weights:{},units:['g1-u01'],types:['choice_inline','fill_blank','reorder','rewrite'],morphs:['noun_plural'],rules:RULES.map(r=>r.id),count:10,custom:false,counts:Object.fromEntries(D.types.map(t=>[t.id,2])),seed:'100001',stumbles:[],axes:[],stumbleGrade:'all',stumbleUnit:'all',stumbleQuery:'',stumbleBrowse:'grammar',openUnits:[],openBooks:[],easy:true,returnView:'home',easyGrade:1,easyUnits:[],easyCount:20,level:'all',order:'format',stepCount:10,stepCheck:0,paper:'A4',output:'both',space:'compact',set:[],session:null,group:'all',search:'',hideForms:false,revealed:new Set()};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const strictNorm=window.GRAMMAR_ANSWER_RULES.strict;
 function random(seed){let x=2166136261;for(const c of seed)x=Math.imul(x^c.charCodeAt(0),16777619);return()=>{x+=0x6d2b79f5;let t=Math.imul(x^(x>>>15),1|x);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296;};}
@@ -422,20 +422,52 @@ function teacherAnswer(item,i,label){
  const rows=w.map(x=>`<li><span class="t-mark">${x.kind}</span><span><span lang="en">${esc(x.before)}<b>${esc(x.word)}</b>${esc(x.after)}</span>${x.kind==='△'?'<small>日本語と合わない</small>':''}${x.why?`<small>${esc(x.why)}</small>`:''}</span></li>`).join('');
  return `<article class="paper-answer teacher"><b class="t-answer">${esc(label)} ${esc(q.triplet?q.en+' → '+a.join(' → '):q.type==='fill_blank'?blankPrompt(q,true):q.type==='choice_inline'?q.prompt.replace('(　　　)','('+a[0]+')'):(q.type==='composition'?'解答例：':'')+a[0])}</b>${a.length>1&&!q.triplet&&!q.tripletReference?`<p>別解：${a.filter(x=>q.type!=='fill_blank'||x!==q.target).slice(q.type==='fill_blank'?0:1).map(esc).join(' ／ ')}</p>`:''}${q.type==='reorder_extra'?`<p>使わない語：${esc(q.extra)}</p>`:''}<p>${esc(q.explanation)}</p>${rows?`<div class="t-wrong"><b>よくある誤答</b><ul>${rows}</ul></div>`:''}${q.type==='composition'?`<p>採点の観点：${esc((q.rubric||[]).join('／'))}</p>`:''}${t?(many?`<p class="t-ref">つまずき：${esc(tagName(t))}（はじめのまとめを見る）</p>`:noteLines(t)):''}</article>`;}
 function answersBody(heads){return answerList(heads)+(S.answerDetail==='teacher'?teacherTop(heads):'')+(S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join(''));}
-// 単語リスト：その枚に出る語の意味（基本語・選択肢・空所の答えは載せない。答えにつながらないように）
-const GL=window.GLOSSARY||{m:{},f:{}};
-function vocabText(item){const q=Q.get(item.qid),ctx=paperContext(q)||'';
- if(q.type==='choice_inline')return ctx+' '+(q.prompt||'');
- if(q.type==='fill_blank')return ctx+' '+blankPrompt(q);
- if(q.type.startsWith('reorder'))return ctx+' '+(item.tokens||[]).filter(t=>t!==q.extra).join(' ');
- if(q.type==='ja_to_en')return ctx+' '+(q.answers||[''])[0];
- if(q.type==='composition')return '';
- return ctx+' '+(q.en||'');}
-function vocabMarkup(items){
- const seen=new Map();
- for(const it of items)for(const w of vocabText(it).match(/[A-Za-z][a-z]*/g)||[]){const l=w.toLowerCase(),k=GL.m[l]?l:GL.f[l];if(k&&GL.m[k])seen.set(k,GL.m[k]);}
- if(!seen.size)return '';
- return `<div class="d-vocab"><b>単語リスト</b>${[...seen].sort((a,b)=>a[0].localeCompare(b[0])).map(([w,m])=>`<span><span lang="en">${esc(w)}</span> ${esc(m)}</span>`).join('')}</div>`;}
+// 単語リスト（2026-12-24）：このプリントに出る単語の意味を、問題とは別の紙にまとめる。
+// 答えを教えないように、書いたり選んだりする語（hidden）は元の形だけを載せる。元の形がそのまま答えになる語と、意味の違いで選ぶ語は載せない。
+const GL={m:{},f:{},w:{},i:[],p:[],...(window.GLOSSARY||{})},IRREGULAR=new Set([...GL.i,'left']);
+const EITHER={building:'build',used:'use',meeting:'meet',left:'leave',leaves:'leave'},NOUN_BEFORE=new Set('a an the this that these those my your his her our their its tall new old big high large turn turned on which fallen eating with'.split(' '));   // 前の語で、動詞の形か別の語かを見分ける（is building／this building）
+const FORM_BASE={...EITHER,children:'child',women:'woman',men:'man',feet:'foot',teeth:'tooth',mice:'mouse',geese:'goose',better:'good',best:'good',worse:'bad',worst:'bad',least:'little',most:'many',cannot:''};
+const GRAMMAR_WORDS=new Set('although while since during between among until without because before after if then too also very any some much many few little enough every both either neither another other else yet already still never ever just once again ago here now one myself yourself himself herself ourselves themselves cannot nor as under about from but more most less'.split(' '));
+const wordsOf=text=>String(text||'').replace(/[’]/g,"'").match(/[A-Za-z]+(?:'[a-z]+)*|[.?!,()|]/g)||[];
+const headWord=(w,prev='')=>{const l=w.toLowerCase().replace(/^let's$/,'').replace(/'s$/,'');if(EITHER[l]&&!NOUN_BEFORE.has(prev.toLowerCase()))return EITHER[l];return GL.m[l]?l:GL.f[l]||null;};
+const baseWord=w=>{const l=w.toLowerCase().replace(/^let's$/,'').replace(/'s$/,'');return FORM_BASE[l]??(GL.f[l]||(GL.m[l]?l:null));};
+const PHRASES=GL.p.map(([w,m])=>{const t=w.replace(/ ～$/,'').split(' '),skip=t[0]==='be';return {w,m,t:(skip?t.slice(1):t).map(x=>headWord(x)||x)};}).sort((a,b)=>b.t.length-a.t.length);
+function wordParts(item){   // visible：紙に見えている英文（|は空所）／hidden：答えになる語
+ const q=Q.get(item.qid),ctx=paperContext(q)||'';
+ if(q.type==='composition'||q.type==='word_form')return {visible:ctx,hidden:[]};
+ if(q.type==='choice_inline'){const heads=new Set(item.choices.flatMap(c=>wordsOf(c).map(baseWord)).filter(Boolean));return {visible:ctx+' | '+(q.prompt||'').replace('(　　　)','|'),hidden:heads.size===1&&item.choices.every(c=>wordsOf(c).some(baseWord))?item.choices.flatMap(wordsOf):[],asked:wordsOf(q.answers[0])};}
+ if(q.type==='fill_blank')return {visible:ctx+' | '+(q.prompt||'').replace('(　　　)','|'),hidden:q.answers.slice(0,1).flatMap(wordsOf),asked:q.answers.flatMap(wordsOf),blank:true};
+ if(q.type==='reorder_missing'){const t=q.tokens||[],k=q.missingIndex;return {visible:ctx+' | '+t.map((x,i)=>i===k?'|':x).join(' '),hidden:wordsOf(t[k]),asked:wordsOf(t[k]),blank:true};}
+ if(q.type==='ja_to_en')return {visible:ctx,hidden:wordsOf(q.answers[0]),asked:[],written:true};
+ return {visible:ctx+' | '+(q.en||''),hidden:[],asked:[]};
+}
+function wordEntries(items){
+ const out=new Map(),asked=new Set(),write=new Set(),add=(w,m,form)=>{const e=out.get(w)||{w,m,forms:new Set()};if(form)e.forms.add(form);out.set(w,e);};
+ const parts=items.map(wordParts);
+ for(const p of parts)for(const w of p.asked||[]){asked.add(w.toLowerCase());if(p.blank)write.add(w.toLowerCase());}   // write：空所に書く答え
+ const phrasesIn=tokens=>{   // 熟語にふくまれる語は、単語としては載せない
+  const heads=tokens.map((t,i)=>headWord(t,tokens[i-1])||t.toLowerCase()),used=new Set();
+  for(let i=0;i<heads.length;i++)for(const p of PHRASES)if(!used.has(i)&&p.t.every((x,k)=>heads[i+k]===x)){add(p.w,p.m);p.t.forEach((_,k)=>used.add(i+k));break;}
+  return used;};
+ for(const p of parts){
+  const v=wordsOf(p.visible),used=phrasesIn(v);
+  v.forEach((t,i)=>{if(used.has(i))return;const l=t.toLowerCase().replace(/'s$/,''),h=headWord(t,v[i-1]);if(!h||GRAMMAR_WORDS.has(h)&&asked.has(h))return;add(GL.w[h]||h,GL.m[h],IRREGULAR.has(l)&&l!==h?l:'');});
+  const w=p.hidden,usedH=p.written?phrasesIn(w):new Set();
+  w.forEach((t,i)=>{if(usedH.has(i))return;const l=t.toLowerCase(),h=baseWord(t);if(!h||!GL.m[h]||GRAMMAR_WORDS.has(h)||write.has(h))return;add(GL.w[h]||h,GL.m[h]);});
+ }
+ return [...out.values()].sort((a,b)=>a.w.localeCompare(b.w,'en',{sensitivity:'base'}));
+}
+function wordSheets(name){
+ const all=wordEntries(S.set);if(!all.length)return '';
+ const wide=s=>[...s].reduce((n,c)=>n+(c.charCodeAt(0)<256?.55:1),0),B5=S.paper==='B5',large=S.textSize==='large';
+ const perLine=(B5?12.5:15)/(large?1.18:1),enLine=(B5?8.2:9.8)/(large?1.18:1),room=Math.floor((B5?31:37)/(large?1.18:1));   // 1段に入る行数
+ const lines=e=>Math.max(Math.ceil(wide(e.m)/perLine),Math.ceil(wide(e.w+(e.forms.size?`（${[...e.forms].join('・')}）`:''))/enLine));
+ const cols=[[]];let used=0;const total=all.reduce((n,e)=>n+lines(e)+.35,0),goal=total<=room*2?Math.max(total/2,8):room;   // 1枚で足りるときは、左右の段をそろえる
+ for(const e of all){const h=lines(e)+.35;if(used+h>(cols.length===1&&total<=room*2?goal+1:room)&&cols.at(-1).length){cols.push([]);used=0;}cols.at(-1).push(e);used+=h;}
+ const pages=[];for(let i=0;i<cols.length;i+=2)pages.push(cols.slice(i,i+2));
+ const row=e=>`<li><span lang="en">${esc(e.w)}${e.forms.size?`<small>（${[...e.forms].map(esc).join('・')}）</small>`:''}</span><span>${esc(e.m)}</span></li>`;
+ return pages.map((p,k)=>`<section class="words-page${large?' t-large':''}"><header><h2>単語リスト</h2>${name?`<span class="w-name">${esc(name)}</span>`:''}<p>${setMark()}${pages.length>1?`${k+1}／${pages.length}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${all.length}語</p></header><div class="w-cols">${p.map(c=>`<ul>${c.map(row).join('')}</ul>`).join('')}</div></section>`).join('');
+}
 // 1枚に入れる問題（2026-12-19）：10問（大きめの文字は7問・広い解答欄は8問）を上限に、実際の高さで詰める。
 // 英作文や並べかえが多い枚を10問のまま縮めると、B5 では文字が半分近くまで小さくなっていたため。
 const ONE_MIN=.88;   // 「1枚に収める」で文字を縮める下限（英文12pt→約10.5pt。2026-12-24）
@@ -455,9 +487,9 @@ function planSheets(heads,name){
   const pg=root.querySelector('.d-page'),bd=pg.querySelector('.d-page-body'),items=[...bd.children].filter(e=>e.classList.contains('d-item'));
   if(items.length!==n)return fixed();
   const mm=root.getBoundingClientRect().width/w,top=e=>e.getBoundingClientRect().top/mm,bot=e=>e.getBoundingClientRect().bottom/mm;
-  const head=top(bd)-top(pg),room=avail-head-(S.vocab?32:0)-3,cont=9;   // 続きの大問見出し（つづき）の分をあける
+  const head=top(bd)-top(pg),room=avail-head-3,cont=9;   // 続きの大問見出し（つづき）の分をあける
   const blockTop=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);});
-  if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used+(S.vocab?32:0));if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
+  if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used);if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
   const starts=[0];let from=0;
   for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>room){starts.push(i);from=i;}}
   return starts;
@@ -467,16 +499,17 @@ function planSheets(heads,name){
 function printMarkup(){
  const heads=sectionHeads(S.set);
  const name=S.printTitle||'';
+ const words=S.words&&S.output!=='answers'?wordSheets(name):'';
  if(S.layout==='drill'&&S.output!=='answers'){
   const starts=planSheets(heads,name),total=starts.length,sheets=[];
   for(let k=0;k<total;k++){const from=starts[k],to=k+1<total?starts[k+1]:S.set.length;
    const body=S.set.slice(from,to).map((item,j)=>{const i=from+j,h=heads[i];let head=h.head;
     if(j===0&&k>0&&!head.includes('d-big'))head=(head.includes('paper-section')?'':h.step)+head+`<div class="d-big"><span class="d-big-no">${h.big}.</span><span>${esc(h.ins)}<small class="d-cont">（つづき）</small></span></div>`;
     return head+paperItem(item,i,h);}).join('');
-   sheets.push(`<section class="d-page${pageClass()}">${paperHeader(name,false,{no:k+1,total,from:from+1,to,count:to-from})}<div class="d-page-body">${body}</div>${S.vocab?vocabMarkup(S.set.slice(from,to)):''}</section>`);}
-  return sheets.join('')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}${pageClass()}">${paperHeader(name,true)}${answersBody(heads)}</section>`:'');
+   sheets.push(`<section class="d-page${pageClass()}">${paperHeader(name,false,{no:k+1,total,from:from+1,to,count:to-from})}<div class="d-page-body">${body}</div></section>`);}
+  return sheets.join('')+words+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}${pageClass()}">${paperHeader(name,true)}${answersBody(heads)}</section>`:'');
  }
- const questionContent=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');return (S.output!=='answers'?`<section>${paperHeader(name)}${S.layout!=='drill'&&S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}${S.vocab?vocabMarkup(S.set):''}</section>`:'')+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(name,true)}${S.layout==='drill'||S.answerDetail===false?answerList(heads):''}${S.answerDetail==='teacher'?teacherTop(heads):''}${S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');}
+ const questionContent=S.set.map((item,i)=>heads[i].head+paperItem(item,i,heads[i])).join('');return (S.output!=='answers'?`<section>${paperHeader(name)}${S.layout!=='drill'&&S.space==='compact'&&S.set.every(it=>Q.get(it.qid).type==='word_form'&&!Q.get(it.qid).longForm)?compactForms():questionContent}</section>`:'')+words+(S.output!=='questions'?`<section class="${S.output==='both'?'answers-page':''}">${paperHeader(name,true)}${S.layout==='drill'||S.answerDetail===false?answerList(heads):''}${S.answerDetail==='teacher'?teacherTop(heads):''}${S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join('')}</section>`:'');}
 // 選択肢の説明から、くり返しを除く（2026-12-23）：すぐ上の解説と同じ文は外し、同じ説明の選択肢は1行にまとめ、全部に付く同じ文は最後に1回だけ書く
 const sentencesOf=s=>String(s||'').split(/(?<=。)/).map(x=>x.trim()).filter(Boolean);
 function choiceReasons(q){
@@ -515,5 +548,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();
