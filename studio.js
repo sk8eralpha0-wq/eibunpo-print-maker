@@ -343,6 +343,7 @@ function renderSettings() {
   else if (ok && plan && n < plan.requested && !st.fixed) notes.push(`<p class="st-warn">条件に合う問題が${n}問しかありません（指定は${plan.requested}問）。同じ英文は重ねません。</p>`);
   if (ok && plan && st.avoidRecent && recentPrints().length && !st.fixed && (plan.issue || n < plan.requested)) notes.push('<p class="st-meta">前に出した問題を除いているため、足りないことがあります。<button class="st-link" id="st-avoid-recent-off">除くのをやめる</button></p>');
   if (false) notes.push(`<p class="st-meta">${st.stumbles.map(t => `${esc(GE.tagName(t))} ${plan.perTag[t] ?? 0}問`).join('　')}</p>`);
+  if (ok && plan && st.level && st.level !== 'all' && !st.fixed && (plan.issue || n < plan.requested)) notes.push(`<p class="st-meta">${st.level === 'standard' ? 'この範囲には「標準（やや難）」の問題が少なめです。' : 'この範囲には「基本」の問題が少なめです。'}<button class="st-link" id="st-level-all">難易度を「すべて」にする</button></p>`);
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
   const typeNames = types.map(id => D.types.find(t => t.id === id)?.label), prints = recentPrints();
@@ -393,6 +394,7 @@ function bindSettings() {
   p.querySelectorAll('[data-st-set]>summary').forEach(x => x.onclick = () => { const d = x.parentElement; st.setOpen[d.dataset.stSet] = !d.open; try { localStorage.setItem('grammar-print-open', JSON.stringify(st.setOpen)); } catch { /* 保存できないブラウザ */ } });
   $('#st-avoid-recent')?.addEventListener('change', e => { st.avoidRecent = Number(e.target.value); rebuild(); });
   $('#st-avoid-recent-off')?.addEventListener('click', () => { st.avoidRecent = 0; rebuild(); });
+  $('#st-level-all')?.addEventListener('click', () => { st.level = 'all'; rebuild(); });
   $('#st-reset')?.addEventListener('click', resetSettings);
   $('#st-reset-undo')?.addEventListener('click', () => applyCfg(st.resetUndo.before));
   p.querySelectorAll('[data-st-type]').forEach(b => b.onchange = () => { const cur = [...typesFor(st.view)]; toggle(cur, b.dataset.stType); st.types = cur; countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); });
