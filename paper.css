@@ -226,3 +226,22 @@
 #print-root .d-set{font-size:11pt;color:#111}
 #print-root>section.set-start{break-before:page;page-break-before:always}
 #print-root.multi>.d-page{break-after:auto!important;page-break-after:auto!important}
+/* 2026-12-24：講師用の解説 */
+#print-root .paper-answer.teacher{padding:2mm 0!important;border-bottom:.2mm solid #bbb}
+#print-root .paper-answer.teacher p,#print-root .t-top p{color:#111;margin:.6mm 0;font-size:9.5pt;line-height:1.55}
+#print-root .t-answer{display:block;font-size:10.5pt}
+#print-root .t-wrong{display:flex;gap:3mm;font-size:9.5pt;line-height:1.5;margin:.8mm 0}
+#print-root .t-wrong>b,#print-root .t-note>b{flex:none;display:inline-block;width:23mm;font-size:9pt!important;white-space:nowrap}
+#print-root .t-wrong ul{margin:0;padding:0;list-style:none;flex:1}
+#print-root .t-wrong li{display:flex;gap:1.5mm;margin:0 0 .5mm}
+#print-root .t-mark{flex:none;width:4mm}
+#print-root .t-wrong li b{text-decoration:underline;text-underline-offset:.6mm}
+#print-root .t-wrong small{display:inline;margin-left:2.5mm;font-size:8.5pt;color:#333}
+#print-root .t-note{display:flex;gap:3mm}
+#print-root .t-ref{color:#333;font-size:8.5pt!important}
+#print-root .t-top{border:.3mm solid #555;padding:2.5mm 3.5mm;margin:0 0 4mm}
+#print-root .t-top h3{margin:0 0 1mm;font-size:10.5pt}
+#print-root .t-top-row{break-inside:avoid;page-break-inside:avoid;padding:1.2mm 0;border-top:.2mm dotted #999}
+#print-root .t-top-row:first-of-type{border-top:0}
+#print-root .t-top-name{display:flex;justify-content:space-between;gap:4mm}
+#print-root .answers-page.t-large .teacher p,#print-root .answers-page.t-large .t-wrong,#print-root .answers-page.t-large .t-top p{font-size:11pt}

@@ -311,7 +311,7 @@ function bindList() {
 function toggle(a, v) { const i = a.indexOf(v); if (i < 0) a.push(v); else a.splice(i, 1); }
 
 // ---------- right column: settings for the print（2026-12-18：設定はここに1か所にまとめる）
-const OUTPUTS = [['both', '問題と解答・解説'], ['both_brief', '問題と解答・簡単な解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題だけ'], ['answers', '解答・解説だけ'], ['answers_plain', '解答だけ（解説なし）']];
+const OUTPUTS = [['both', '問題と解答・解説'], ['both_brief', '問題と解答・簡単な解説（生徒用）'], ['both_teacher', '問題と解答・講師用の解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題だけ'], ['answers', '解答・解説だけ'], ['answers_teacher', '解答・講師用の解説だけ'], ['answers_plain', '解答だけ（解説なし）']];
 const LEVELS = [['all', 'すべて'], ['basic', '基本'], ['standard', '標準（やや難）']];
 const WEIGHTS = [[1, 'ふつう'], [2, '多め'], [3, 'かなり多め']];
 const AVOIDS = [[0, '除かない'], [1, '前回のプリントの問題を除く'], [3, '最近3回のプリントの問題を除く'], [5, '最近5回のプリントの問題を除く']];
@@ -470,7 +470,7 @@ function bindSettings() {
 
 // ---------- center: the print as it will come out（印刷と同じ中身を、紙の大きさのまま縮小して見せる）
 function syncPrint() {
-  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
+  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief|teacher)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : st.output.endsWith('_teacher') ? 'teacher' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
   GE.setPrint(GE.printMarkup());
 }
 function preparePrint() {   // 印刷する中身。何種類かあるときは、問題を A・B・C の順に、そのあと解答を A・B・C の順に並べる
