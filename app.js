@@ -41,15 +41,23 @@ let toastTimer;
 function toast(s){$('#toast').textContent=s;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').textContent='',5000);}
 function title(){return S.goal==='stumble'?'つまずき特訓'+(S.stumbles.length?'：'+S.stumbles.map(tagName).join('／'):'')+(S.stumbleUnit!=='all'?`（${D.units.find(u=>u.id===S.stumbleUnit)?.title||''}）`:''):S.goal==='entrance'?'入試実戦':S.grade==='forms'?'変形練習':S.goal==='exam'?'試験練習':`単元練習・中学${S.grade}年`;}
 function unitLabel(q){return q.unit==='forms'?'変形練習':D.units.find(u=>u.id===q.unit)?.title||'不規則動詞';}
+// 単語のやさしさ（2026-12-24）：英文・答え・選択肢に出る語のうち、いちばん学年の高いもの（1＝小学校・2＝中1・3＝中2・4＝中3以上か単語帳にない語）
+const gradeMemo=new Map(),wordGrades=(window.GLOSSARY||{}).g||{};
+function wordGrade(q){
+ let g=gradeMemo.get(q.id);if(g)return g;g=1;
+ for(const w of [q.en,q.context,q.extra,...(q.answers||[]),...(q.choices||[])].join(' ').replace(/’/g,"'").match(/[A-Za-z]+(?:'[a-z]+)?/g)||[])g=Math.max(g,wordGrades[w.toLowerCase()]||1);
+ gradeMemo.set(q.id,g);return g;}
+const wordsOk=q=>!S.wordMax||wordGrade(q)<=S.wordMax;
 function stumbleBase(ignoreUnit=false){
  const mask=S.axes.reduce((m,a)=>m|AXIS_BIT[a],0);
- return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level)return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
+ return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
 }
 function availablePool(){
  if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>tagsOf(q).some(t=>want.has(t)));}
  let p=S.goal==='entrance'?D.questions.filter(q=>q.section==='entrance'&&(S.entranceKind==='all'||q.sceneKind===S.entranceKind)):S.grade==='forms'?D.questions.filter(q=>q.type==='word_form'&&S.morphs.includes(q.category)&&S.rules.includes(q.ruleId)):D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&!q.beyond);   // beyond：その単元より後で習う文法を使う問題（app/learned_scope.py）
  if(S.goal==='practice'&&S.grade!=='forms'){if(S.shape!=='all')p=p.filter(q=>q.learningTags?.includes(S.shape));if(S.point!=='all')p=p.filter(q=>q.learningTags?.includes(S.point));}
  if(S.level!=='all')p=p.filter(q=>q.level===S.level);
+ if(S.wordMax&&S.grade!=='forms')p=p.filter(wordsOk);
  if(S.grade==='forms') {const seen=new Set();p=p.filter(q=>{const k=q.category+'|'+q.en+'|'+(q.formLabel||'');if(seen.has(k))return false;seen.add(k);return true;});}
  return p;
 }
@@ -262,7 +270,7 @@ function applyGoal(goal){
  if(S.grade!=='forms')S.grammarGrade=S.grade;
  if(goal==='entrance'){S.grammarUnits=[...S.units];S.grammarTypes=[...S.types];}
  if(S.goal==='stumble'){S.types=S.stumbleSavedTypes||S.types;S.collection='all';}
- S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';
+ S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';S.wordMax=0;
  if(goal==='stumble'){if(S.grade==='forms'||S.grade==='all')S.grade=S.grammarGrade||1;S.stumbleSavedTypes=[...S.types];S.stumbleSavedCollection=S.collection;S.types=D.types.filter(t=>t.id!=='word_form').map(t=>t.id);S.collection='all';S.quizMode='practice';S.order='format';S.count=10;return;}
  if(goal==='entrance'){S.grade='all';S.units=D.units.map(u=>u.id);S.types=['choice_inline','reorder_extra'];S.count=10;S.quizMode='test';S.order='format';return;}
  if(goal==='forms'){S.grade='forms';S.quizMode='practice';S.order='mixed';return;}
@@ -548,5 +556,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();
