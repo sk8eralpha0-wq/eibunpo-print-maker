@@ -617,17 +617,17 @@ function replaceItem(i) {
 }
 
 // ---------- print
-let partKey = '';   // 直前に「問題だけ」「解答だけ」で印刷したプリント。同じプリントのもう片方は、記録を2件にしない
+let lastKey = '', lastPart = '';   // 直前に印刷したプリントと、その分け方。同じプリントの全部・問題だけ・解答だけは、続けて印刷しても記録を1件にする
 const printKey = () => JSON.stringify([allItems().map(it => it.qid), st.seed]);
 function printNow(part = '') {   // part：questions（問題だけ）・answers（解答だけ。解説の選び方はそのまま）
   if (!st.items.length) return;
-  const keep = st.output, key = printKey(), again = part && partKey === key;
+  const keep = st.output, key = printKey(), again = lastKey === key && !!(part || lastPart);   // 「印刷する」を2回押したときは、これまでどおり2件
   if (part) st.output = part === 'questions' ? 'questions' : keep.replace(/^both/, 'answers');
   try { preparePrint(); window.print(); } finally { st.output = keep; }
-  partKey = part ? key : '';
+  lastKey = key; lastPart = part;
   if (!again) saveHistory();
 }
-window.addEventListener('afterprint', () => setTimeout(() => { if (partKey && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
+window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
 function openLegacy() {
   if (isMake() && hasSelection()) applyToEngine();
   Object.assign(GE.S, { studioPractice: false, easy: false, onePage: false, setLabel: '', view: 'builder' });
