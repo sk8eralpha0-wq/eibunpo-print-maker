@@ -1,5 +1,5 @@
-/* 総合文法（デスクトップ版）の画面。落ち着いた白・グレー、選んだものだけ青。 */
-:root{--st-bg:#f4f5f7;--st-surface:#fff;--st-line:#e3e6eb;--st-line-strong:#cfd5dd;--st-text:#1e2633;--st-muted:#5c6776;--st-faint:#667080;--st-accent:#2d5bd0;--st-accent-bg:#ebf0fc;--st-accent-line:#a9bdf0;--st-warn:#7a5200;--st-warn-bg:#fff5df;--st-danger:#b4232f;--st-radius:10px;--st-font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif}
+/* 総合文法（デスクトップ版）の画面。アイコンと同じ紺と黄緑。黄緑は蛍光ペンの役で「今いる場所・選んだもの」だけ、緑は押すところ。 */
+:root{--st-bg:#eef2f5;--st-surface:#fff;--st-line:#d9e0e7;--st-line-strong:#bcc7d3;--st-text:#17243f;--st-muted:#4d5a6e;--st-faint:#5d697b;--st-navy:#1a2d55;--st-lime:#d9ff57;--st-accent:#0c7a52;--st-accent-bg:#eff8cf;--st-accent-line:#a9c653;--st-warn:#7a5200;--st-warn-bg:#fff5df;--st-danger:#b4232f;--st-radius:7px;--st-font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",system-ui,sans-serif}
 body.studio-on{background:var(--st-bg)!important;margin:0}
 .studio{display:grid;grid-template-columns:200px minmax(0,1fr) 340px;height:100vh;font-family:var(--st-font);color:var(--st-text);font-size:15px;line-height:1.6}
 .studio.st-wide{grid-template-columns:200px minmax(0,1fr)}
@@ -40,7 +40,7 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-tabs button:hover:not(.on):not(:disabled){color:var(--st-text)}
 .st-main{overflow-y:auto;padding:28px 32px 48px;flex:1;min-height:0}
 .st-main[hidden],.st-paper[hidden]{display:none}
-.st-paper{flex:1;min-height:0;display:flex;flex-direction:column;background:#d5d9df}
+.st-paper{flex:1;min-height:0;display:flex;flex-direction:column;background:#cdd6df}
 .st-paper-tools{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:8px 20px;background:var(--st-surface);border-bottom:1px solid var(--st-line);font-size:13.5px;color:var(--st-muted)}
 .st-paper-info{font-weight:600;color:var(--st-text)}
 .st-paper-hint{margin-left:auto;font-size:12.5px;color:var(--st-faint)}
@@ -158,7 +158,7 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-print-opts{display:flex;gap:12px;font-size:13px;color:var(--st-muted)}
 .st-print-opts label{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .st-primary{border:0;background:var(--st-accent);color:#fff!important;border-radius:var(--st-radius);padding:12px;font-size:16px;font-weight:600}
-.st-primary:hover:not(:disabled){background:#2449ad}
+.st-primary:hover:not(:disabled){background:#095f40}
 .st-primary.small{padding:7px 16px;font-size:14px}
 .st-secondary{display:flex;gap:8px}
 .st-secondary button,.st-card-actions button:not(.st-link):not(.st-primary){flex:1;border:1px solid var(--st-line-strong);background:var(--st-surface);border-radius:var(--st-radius);padding:8px 12px;font-size:14px}
@@ -368,3 +368,35 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
  .st-tabs button small{display:none}
  .st-paper-hint{margin-left:0}
 }
+
+/* 2026-12-24：配色。紺＝アプリの顔、黄緑＝選んだもの、緑＝押すところ、札の色＝学年・文法の種類 */
+.st-nav{background:var(--st-navy);border-right:0;color:#fff}
+.st-mark{background:var(--st-lime)}
+.st-mark::before,.st-mark::after{background:var(--st-navy)}
+.st-brand b{font-size:17px}.st-brand small,.st-nav-label,.st-nav-tools summary,.st-nav-more,.st-nav-more small{color:#b8c4dc}
+.st-nav-item:hover{background:#2a4070}
+.st-nav-item.on{background:var(--st-lime);color:var(--st-navy);font-weight:700}
+.st-badge{background:#2f467a;color:#fff}.st-nav-item.on .st-badge{background:var(--st-navy)}
+.st-nav-tools{border-top-color:#3a5083}
+.studio .st-nav :focus-visible{outline-color:var(--st-lime)}
+.st-head h1{font-size:26px;font-weight:700;line-height:1.35}
+.st-tabs button.on{color:var(--st-navy);font-weight:700}
+.st-seg{background:#dde4eb;border-radius:var(--st-radius)}
+.st-seg button{border-radius:5px;color:var(--st-text)}
+.st-seg button.on{background:var(--st-navy);color:#fff;box-shadow:none}
+.studio .st-link{color:var(--st-accent)}.studio .st-link.danger{color:var(--st-danger)}
+.st-chip{color:var(--st-text);border-radius:var(--st-radius)}
+.st-tile{flex:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:34px;height:26px;padding:0 6px;border-radius:5px;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.st-group .st-tile{min-width:52px}
+.st-tile.g-1,.st-tile.k-n{background:#fce3cd;color:#8a3b08}
+.st-tile.g-2,.st-tile.k-v{background:#d5eee0;color:#0b5c3d}
+.st-tile.g-3,.st-tile.k-s{background:#d7e5f8;color:#1b4a8c}
+.st-tile.k-c{background:#f8dbe1;color:#962440}
+.st-row.on .g-1{background:#b4500f;color:#fff}.st-row.on .g-2{background:#0c7a52;color:#fff}.st-row.on .g-3{background:#2460b0;color:#fff}
+.st-set-head h2{font-size:16px;font-weight:700}
+.st-set-head span b{font-size:26px;line-height:1;color:var(--st-accent);font-variant-numeric:tabular-nums;margin-right:2px}
+.st-set-sec h3{color:var(--st-text)}
+.st-card,.st-table,.st-blank{border-radius:var(--st-radius)}
+.st-card h2{font-weight:700}
+@media(max-width:720px){.st-nav{border-bottom:0}.st-head h1{font-size:23px}.st-group .st-tile{min-width:48px}}
+.st-set-head{min-height:32px;align-items:center}.st-set-head span{line-height:1.2}
