@@ -43,6 +43,7 @@ const st = {
   items: [], plan: null, title: '', undo: [], paper: 'A4', output: 'both',
   avoid: null,                // {label, families:Set} 前回と違う問題で
   avoidRecent: 0,             // この範囲の最近のプリント何回分に出た問題を除くか（0なら除かない。2026-12-24）
+  fitOne: false,              // 問題を1枚に収める（ドリルの形だけ。2026-12-24）
   setOpen: {},                // 右の設定で開いているまとまり {detail, print}（このブラウザに覚える）
   resetUndo: null,            // 「最初に戻す」を取り消すための、戻す前の設定
   fixed: false,               // 記録から開いたプリント（条件を変えるまで作り直さない）
@@ -112,6 +113,30 @@ function makeTitle() {
   const names = st.range.map(id => unitById(id).title);
   return `テスト：${names.slice(0, 3).join('／')}${names.length > 3 ? ` ほか${names.length - 3}単元` : ''}`;
 }
+// ---- 1枚に収める：行間と文字を少し詰めて、それでも入らなければ問題数を減らす。減らすときは作り直すので、形式やつまずきの割合は保たれる
+const fitting = () => st.fitOne && GE.S.layout === 'drill';
+function fitsOne(items) {
+  if (!items.length) return true;
+  Object.assign(GE.S, { set: items, paper: st.paper, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim() });
+  return GE.oneSheet() >= GE.ONE_MIN;
+}
+function buildFitted() {
+  const S = GE.S, step = isStepOrder(), full = { count: S.count, stepCount: S.stepCount, stepCheck: S.stepCheck, counts: { ...S.counts } }, max = step ? S.stepCount : S.custom ? customTotal() : S.count;
+  const at = k => {   // k：1段の問題数、または全体の問題数
+    if (step) { S.stepCount = k; S.stepCheck = full.stepCheck && k < max ? Math.max(1, Math.round(full.stepCheck * k / max)) : full.stepCheck; }
+    else if (S.custom) {   // 形式ごとの問題数を、同じ割合で減らす（端数は大きい形式から）
+      const e = Object.entries(full.counts).map(([t, c]) => ({ t, x: c * k / max })), n = Object.fromEntries(e.map(o => [o.t, Math.floor(o.x)]));
+      let rest = k - Object.values(n).reduce((a, b) => a + b, 0); for (const o of e.sort((a, b) => b.x % 1 - a.x % 1)) if (rest > 0 && o.x % 1) { n[o.t]++; rest--; }
+      S.counts = n;
+    } else S.count = k;
+    const plan = GE.buildSet(), ok = fitsOne(plan.items); return { k, plan, ok, stepCheck: S.stepCheck };
+  };
+  let r = at(max); if (r.ok || max <= 1) return done(r);
+  let k = Math.max(1, Math.min(max - 1, Math.round(max * 12 / Math.max(12, r.plan.items.length)))); r = at(k);   // 1枚はだいたい12問。そこから前後にさがす
+  if (r.ok) { while (k + 1 < max) { const up = at(k + 1); if (!up.ok) break; r = up; k++; } } else while (!r.ok && k > 1) r = at(--k);
+  return done(r);
+  function done(x) { x.plan.fit = { ok: x.ok, cut: x.k < max, from: full, stepCount: step ? x.k : null, stepCheck: x.stepCheck }; return x.plan; }
+}
 function rebuild() {
   st.fixed = false; st.undo = [];
   if (st.titleAuto && isMake()) st.printTitle = hasSelection() ? suggestTitle() : '';
@@ -119,7 +144,7 @@ function rebuild() {
   if (!typesFor(st.view).length) { st.items = []; st.plan = { items: [], requested: st.count, issue: '問題形式を1つ以上選んでください。' }; st.title = makeTitle(); renderPreview(); return; }
   applyToEngine();
   GE.resetEdits();
-  st.plan = GE.buildSet();
+  st.plan = fitting() ? buildFitted() : GE.buildSet();
   st.items = st.plan.items;
   st.title = makeTitle();
   renderPreview();
@@ -192,7 +217,7 @@ function switchView(v) {
 }
 
 const CFG_KEYS = ['count', 'types', 'typeCounts', 'order', 'level', 'stepCount', 'stepCheck', 'avoidRecent'];
-const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', stepCount: 10, stepCheck: 0, avoidRecent: 0 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal' };
+const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', stepCount: 10, stepCheck: 0, avoidRecent: 0 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal', fitOne: false };
 function saveModeCfg() { if (isMake()) st.modeCfg[st.view] = Object.fromEntries(CFG_KEYS.map(k => [k, st[k] && typeof st[k] === 'object' ? (Array.isArray(st[k]) ? [...st[k]] : { ...st[k] }) : st[k]])); }
 function loadModeCfg() {   // 作り方ごとに問題数・形式・出題順を覚える（つまずきで決めた形式が、単元の画面に移らない）
   if (!isMake()) return;
@@ -331,8 +356,8 @@ function renderSettings() {
   if (st.resetUndo && (st.resetUndo.view !== st.view || !isDefault())) st.resetUndo = null;
   const p = $('#st-preview'); if (!p) return;
   const n = st.items.length, plan = st.plan, ok = hasSelection();
-  const stepOn = isStepOrder(), custom = customOn(), types = typesFor(st.view), order = st.order || 'format';
-  const countSeg = stepOn ? `<div class="st-seg st-count st-step-count" role="group" aria-label="1段の問題数">${STEP_COUNTS.map(c => `<button class="${st.stepCount === c ? 'on' : ''}" data-st-step-count="${c}" aria-pressed="${st.stepCount === c}">${c}問</button>`).join('')}</div>${plan?.steps ? `<div class="st-count-note">${plan.steps}段×${st.stepCount}問${st.stepCheck ? `＋確かめる${st.stepCheck}問` : ''}＝計${plan.steps * st.stepCount + st.stepCheck}問</div>` : ''}` : `<div class="st-seg st-count" role="group" aria-label="問題数">${COUNTS.map(c => `<button class="${!custom && st.count === c ? 'on' : ''}" data-st-count="${c}" aria-pressed="${!custom && st.count === c}">${c}問</button>`).join('')}<button class="${custom ? 'on' : ''}" id="st-custom" aria-pressed="${custom}" title="問題形式ごとに問題数を決める">形式ごと</button></div>`;
+  const stepOn = isStepOrder(), custom = customOn(), types = typesFor(st.view), order = st.order || 'format', per = plan?.fit?.stepCount ?? st.stepCount, chk = plan?.fit?.stepCheck ?? st.stepCheck;
+  const countSeg = stepOn ? `<div class="st-seg st-count st-step-count" role="group" aria-label="1段の問題数">${STEP_COUNTS.map(c => `<button class="${st.stepCount === c ? 'on' : ''}" data-st-step-count="${c}" aria-pressed="${st.stepCount === c}">${c}問</button>`).join('')}</div>${plan?.steps ? `<div class="st-count-note">${plan.steps}段×${per}問${chk ? `＋確かめる${chk}問` : ''}＝計${plan.steps * per + chk}問</div>` : ''}` : `<div class="st-seg st-count" role="group" aria-label="問題数">${COUNTS.map(c => `<button class="${!custom && st.count === c ? 'on' : ''}" data-st-count="${c}" aria-pressed="${!custom && st.count === c}">${c}問</button>`).join('')}<button class="${custom ? 'on' : ''}" id="st-custom" aria-pressed="${custom}" title="問題形式ごとに問題数を決める">形式ごと</button></div>`;
   const typeRows = D.types.filter(t => t.id !== 'word_form').map(t => {
     const on = types.includes(t.id), want = typeCount(t.id), got = plan?.got?.[t.id];
     const short = on && custom && ok && !st.fixed && got !== undefined && got < want;
@@ -344,11 +369,13 @@ function renderSettings() {
   if (ok && plan && st.avoidRecent && recentPrints().length && !st.fixed && (plan.issue || n < plan.requested)) notes.push('<p class="st-meta">前に出した問題を除いているため、足りないことがあります。<button class="st-link" id="st-avoid-recent-off">除くのをやめる</button></p>');
   if (false) notes.push(`<p class="st-meta">${st.stumbles.map(t => `${esc(GE.tagName(t))} ${plan.perTag[t] ?? 0}問`).join('　')}</p>`);
   if (ok && plan && st.level && st.level !== 'all' && !st.fixed && (plan.issue || n < plan.requested)) notes.push(`<p class="st-meta">${st.level === 'standard' ? 'この範囲には「標準（やや難）」の問題が少なめです。' : 'この範囲には「基本」の問題が少なめです。'}<button class="st-link" id="st-level-all">難易度を「すべて」にする</button></p>`);
+  if (ok && n && plan?.fit?.cut && plan.fit.ok) notes.push(`<p class="st-meta st-fit-note">1枚に収まるように、${n}問に減らしました（設定は${stepOn ? `${plan.steps}段×${st.stepCount}問${st.stepCheck ? `＋${st.stepCheck}問` : ''}` : `${custom ? customTotal() : st.count}問`}）。</p>`);
+  if (ok && n && fitting() && !fitsOne(st.items)) notes.push(`<p class="st-warn st-fit-note">1枚に入りきりません。${st.fixed || st.undo.length ? '問題を外すか、差し替えてください。' : '問題形式を減らすか、文字や解答欄を「ふつう」にしてください。'}</p>`);
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
   const typeNames = types.map(id => D.types.find(t => t.id === id)?.label), prints = recentPrints();
   const sum = { detail: `${typeNames.length > 1 ? `${typeNames.length}形式` : typeNames[0] || '形式なし'}・${stepOn ? 'ステップアップ' : order === 'mixed' ? '混ぜる' : '形式ごと'}${st.avoidRecent ? '・前の問題を除く' : ''}`,
-    print: `${st.paper}・${OUTPUTS.find(o => o[0] === st.output)[1]}${st.printTitle.trim() ? '・題名あり' : ''}` };
+    print: `${st.paper}・${OUTPUTS.find(o => o[0] === st.output)[1]}${fitting() ? '・1枚に収める' : ''}${st.printTitle.trim() ? '・題名あり' : ''}` };
   const titleOld = ok && !!st.printTitle.trim() && !st.titleAuto && st.titleFor !== selectionKey() && st.printTitle.trim() !== suggestTitle();
   const need = { detail: custom || !types.length, print: titleOld };   // 直すところが中にあるときは、たたんだままにしない
   const group = (id, name, body) => { const open = need[id] || !!st.setOpen[id]; return `<details class="st-set-group" data-st-set="${id}" ${open ? 'open' : ''}><summary><b>${name}</b><small>${esc(sum[id])}</small></summary><div class="st-set-body">${body}</div></details>`; };
@@ -371,6 +398,8 @@ function renderSettings() {
       <label>内容<select id="st-output">${OUTPUTS.map(([v, l]) => `<option value="${v}" ${st.output === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label>
       <label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label>
+      <label>枚数<select id="st-fit-one" ${GE.S.layout === 'drill' ? '' : 'disabled'}><option value="">おまかせ</option><option value="1" ${st.fitOne ? 'selected' : ''}>問題を1枚に収める</option></select></label>
+      ${GE.S.layout === 'drill' ? '' : '<p class="st-meta">「1枚に収める」は、形が「ドリル」のときに使えます。</p>'}
       <label>文字<select id="st-text-size"><option value="normal" ${st.textSize === 'normal' ? 'selected' : ''}>ふつう</option><option value="large" ${st.textSize === 'large' ? 'selected' : ''}>大きめ</option></select></label>
       <label>解答欄<select id="st-answer-space"><option value="normal" ${st.answerSpace === 'normal' ? 'selected' : ''}>ふつう</option><option value="wide" ${st.answerSpace === 'wide' ? 'selected' : ''}>広め</option></select></label>
     </section>`)}
@@ -401,12 +430,14 @@ function bindSettings() {
   p.querySelectorAll('[data-st-tcount]').forEach(b => b.onchange = () => { st.typeCounts = { ...st.typeCounts, [b.dataset.stTcount]: Math.max(0, Math.min(50, Math.floor(Number(b.value) || 0))) }; rebuild(); });
   $('#st-order').onchange = e => { st.order = e.target.value; rebuild(); };
   $('#st-avoid-off')?.addEventListener('click', () => { st.avoid = null; rebuild(); });
+  const refit = was => { if ((was || fitting()) && !st.fixed && !st.undo.length) rebuild(); else look(); };   // 1枚に入る問題数が変わるので選び直す。差し替えたあとは、選んだ問題を残す
   const look = () => { renderSettings(); renderPaper(); };   // 見た目だけの設定：問題は選び直さない
-  $('#st-layout').onchange = e => { setLayout(e.target.value); look(); };
-  $('#st-paper').onchange = e => { st.paper = e.target.value; look(); };
+  $('#st-layout').onchange = e => { const was = fitting(); setLayout(e.target.value); refit(was); };
+  $('#st-fit-one').onchange = e => { const was = fitting(); st.fitOne = !!e.target.value; refit(was); };
+  $('#st-paper').onchange = e => { st.paper = e.target.value; refit(); };
   $('#st-output').onchange = e => { st.output = e.target.value; look(); };
-  $('#st-text-size').onchange = e => { st.textSize = e.target.value; look(); };
-  $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; look(); };
+  $('#st-text-size').onchange = e => { st.textSize = e.target.value; refit(); };
+  $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; refit(); };
   p.querySelectorAll('[data-st-level]').forEach(b => b.onclick = () => { st.level = b.dataset.stLevel; rebuild(); });
   p.querySelectorAll('[data-st-weight]').forEach(b => b.onchange = () => { st.weights[b.dataset.stWeight] = Number(b.value); rebuild(); });
   let timer; $('#st-print-title').oninput = e => { st.printTitle = e.target.value; st.titleAuto = false; st.titleFor = selectionKey(); $('.st-title-old')?.remove(); clearTimeout(timer); timer = setTimeout(renderPaper, 250); };
@@ -423,7 +454,7 @@ function bindSettings() {
 
 // ---------- center: the print as it will come out（印刷と同じ中身を、紙の大きさのまま縮小して見せる）
 function syncPrint() {
-  Object.assign(GE.S, { set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
+  Object.assign(GE.S, { onePage: fitting(), set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
   GE.setPrint(GE.printMarkup());
 }
 let printCss = null;
@@ -463,6 +494,11 @@ function renderPaper() {
   syncPrint();
   r.className = `${$('#print-root').className} p-${st.paper}`;   // 印刷と同じ詰め方（compact-print）で見せる
   r.innerHTML = $('#print-root').innerHTML;
+  for (const pg of r.querySelectorAll('.d-page')) {   // 縮めるのは中身だけ。紙と余白は、印刷と同じ大きさで見せる
+    const z = Number(pg.style.zoom) || 1; if (z === 1) continue;
+    const [w, h] = st.paper === 'B5' ? [182, 257] : [210, 297];
+    for (const [k, v] of [['width', `${w / z}mm`], ['min-height', `${h / z}mm`], ['padding', `${14 / z}mm ${13 / z}mm`]]) pg.style.setProperty(k, v, 'important');
+  }
   const idx = new Map(st.items.map((it, i) => [it.qid, i]));
   r.querySelectorAll('article.d-item[data-question-id], article.paper-question[data-question-id]').forEach(a => {
     const i = idx.get(a.dataset.questionId); if (i === undefined) return;
@@ -530,7 +566,7 @@ function printNow() {
 }
 function openLegacy() {
   if (isMake() && hasSelection()) applyToEngine();
-  Object.assign(GE.S, { studioPractice: false, easy: false, view: 'builder' });
+  Object.assign(GE.S, { studioPractice: false, easy: false, onePage: false, view: 'builder' });
   showLegacy(); GE.render(); window.scrollTo(0, 0);
 }
 function showLegacy() { root.hidden = true; legacy.hidden = false; document.body.classList.remove('studio-on'); window.scrollTo(0, 0); }
@@ -539,7 +575,7 @@ window.STUDIO = { returnFromPractice() { showStudio(); renderPreview(); } };
 $('#legacy-back').onclick = () => { GE.S.studioPractice = false; showStudio(); render(); if (isMake()) rebuild(); };
 
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, level: st.level, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, level: st.level, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne });
 function restore(s) {
   if (s.view === 'unit') s = { ...s, view: 'range', range: s.unit ? [s.unit] : [], rangeGrade: unitById(s.unit)?.grade || 1 };   // 以前の「単元から」で保存した条件
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
@@ -548,6 +584,7 @@ function restore(s) {
   // 2026-12-23 から保存している設定。それより前の記録にはないので、既定に戻す（前に開いていたプリントの設定を引きつがない）
   st.stepCount = s.stepCount || 10; st.stepCheck = s.stepCheck || 0; st.avoidRecent = s.avoidRecent || 0; st.level = s.level || 'all'; st.weights = { ...(s.weights || {}) };
   for (const k of ['textSize', 'answerSpace', 'output', 'paper']) if (s[k]) st[k] = s[k];
+  st.fitOne = !!s.fitOne;
   st.titleAuto = !!st.printTitle && (s.titleAuto ?? (isMake() && hasSelection() && st.printTitle === suggestTitle())); st.titleFor = selectionKey();
   if (PUBLIC && st.view === 'review') st.view = 'stumble';
   countCache.key = '';

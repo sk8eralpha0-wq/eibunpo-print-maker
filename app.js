@@ -773,10 +773,14 @@ function vocabMarkup(items){
  return `<div class="d-vocab"><b>単語リスト</b>${[...seen].sort((a,b)=>a[0].localeCompare(b[0])).map(([w,m])=>`<span><span lang="en">${esc(w)}</span> ${esc(m)}</span>`).join('')}</div>`;}
 // 1枚に入れる問題（2026-12-19）：10問（大きめの文字は7問・広い解答欄は8問）を上限に、実際の高さで詰める。
 // 英作文や並べかえが多い枚を10問のまま縮めると、B5 では文字が半分近くまで小さくなっていたため。
+const ONE_MIN=.88;   // 「1枚に収める」で文字を縮める下限（英文12pt→約10.5pt。2026-12-24）
+const ONE_TIGHT=1;   // 1枚に収めるとき、1問ごとに詰める余白（mm）
+let oneRatio=0;      // 直前の計算で、1枚に入れるのに必要な縮小率（1以上ならそのまま入る）
+function oneSheet(){const keep={onePage:S.onePage,output:S.output};S.onePage=true;S.output='questions';oneRatio=0;try{planSheets(sectionHeads(S.set),S.printTitle||'');return oneRatio;}finally{Object.assign(S,keep);}}   // S.set が1枚に入るか：ONE_MIN 以上なら入る
 function planSheets(heads,name){
- const PER=perSheet(),n=S.set.length,cut=S.set.findIndex(it=>it.check);   // 「確かめる」は新しい紙から始める（別に配って、点数を分けて見られるように）
+ const PER=perSheet(),n=S.set.length,cut=S.onePage?-1:S.set.findIndex(it=>it.check);   // 「確かめる」は新しい紙から始める（別に配って、点数を分けて見られるように）
  const run=(a,b)=>Array.from({length:Math.ceil((b-a)/PER)},(_,k)=>a+k*PER),fixed=()=>cut>0?[...run(0,cut),...run(cut,n)]:run(0,n).length?run(0,n):[0];
- const root=document.getElementById('print-root');if(!root||n<=1)return fixed();
+ const root=document.getElementById('print-root');if(!root||n<=1){oneRatio=n?1:0;return fixed();}
  const keepHtml=root.innerHTML,keepStyle=root.getAttribute('style'),keepClass=root.className;
  try{
   const {w,avail}=sheetGeom();
@@ -788,6 +792,7 @@ function planSheets(heads,name){
   const mm=root.getBoundingClientRect().width/w,top=e=>e.getBoundingClientRect().top/mm,bot=e=>e.getBoundingClientRect().bottom/mm;
   const head=top(bd)-top(pg),room=avail-head-(S.vocab?32:0)-3,cont=9;   // 続きの大問見出し（つづき）の分をあける
   const blockTop=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);});
+  if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used+(S.vocab?32:0));if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
   const starts=[0];let from=0;
   for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>room){starts.push(i);from=i;}}
   return starts;
@@ -860,7 +865,9 @@ function fitSheets(){
  const mm=root.getBoundingClientRect().width/w;
  for(const pg of pages){pg.style.zoom='';pg.style.removeProperty('--d-extra');
   const need=pg.getBoundingClientRect().height/mm;
-  if(need>avail)pg.style.zoom=(avail/need).toFixed(3);
+  const cnt=pg.querySelectorAll('.d-item').length||1;
+  if(need>avail&&S.onePage&&pages.length===1){pg.style.setProperty('--d-extra',Math.max(-ONE_TIGHT,(avail-need)/cnt).toFixed(2)+'mm');const again=pg.getBoundingClientRect().height/mm;if(again>avail)pg.style.zoom=(avail/again).toFixed(3);}
+  else if(need>avail)pg.style.zoom=(avail/need).toFixed(3);
   else{const n=pg.querySelectorAll('.d-item').length||1;pg.style.setProperty('--d-extra',Math.min(9,(avail-need)/n).toFixed(1)+'mm');}}
  keep===null?root.removeAttribute('style'):root.setAttribute('style',keep);
 }
@@ -874,7 +881,7 @@ render();
 loadPresets().then(()=>{if(['builder','home'].includes(S.view))render();});
 
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={coreOf,shapeOf,choiceReasons,sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,sectionHeads,paperItem,S,D,Q,TYPES,SD,STAG,SUNIT,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,startSession,render,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 const mc=document.modelContext;
 if(mc?.registerTool){const lifecycle=new AbortController();window.addEventListener('pagehide',()=>lifecycle.abort(),{once:true});
  const tools=[
