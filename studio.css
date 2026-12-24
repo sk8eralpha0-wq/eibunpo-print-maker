@@ -331,3 +331,15 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-reset{align-self:flex-start;font-size:13px}
 .st-reset-done{margin:0;font-size:13px;color:var(--st-muted)}
 .st-sets button{padding:4px 14px;font-weight:600}
+
+/* 2026-12-24：出題できない項目・別々に印刷・目安の時間 */
+.st-row.none .st-row-n{white-space:normal;text-align:right;max-width:9em}
+.st-type.none label{color:var(--st-faint);cursor:default}
+.st-type-none{font-size:12px;color:var(--st-faint);white-space:nowrap}
+.st-type.none.on{background:var(--st-warn-bg)}.st-type.none.on .st-type-none{color:var(--st-warn)}
+.st-seg button:disabled{opacity:.45;cursor:default}
+.st-split{display:flex;gap:8px}.st-split .st-plain{flex:1}
+.st-time{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:13px;color:var(--st-muted)}
+.st-time b{color:var(--st-text)}
+.st-time label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.st-time select{width:auto;font-size:13px;padding:3px 6px}

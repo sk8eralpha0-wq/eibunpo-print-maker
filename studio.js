@@ -46,6 +46,7 @@ const st = {
   fitOne: false,              // 問題を1枚に収める（ドリルの形だけ。2026-12-24）
   sets: 1,                    // 同じ条件で、問題のちがうプリントを何種類作るか（2026-12-24）
   variants: null, vi: 0,      // 2種類以上のときの [{items, plan, undo}] と、いま見ている番号
+  perQ: 60,                   // 解く時間の目安に使う、1問あたりの秒（このブラウザに覚える）
   setOpen: {},                // 右の設定で開いているまとまり {detail, print}（このブラウザに覚える）
   resetUndo: null,            // 「最初に戻す」を取り消すための、戻す前の設定
   fixed: false,               // 記録から開いたプリント（条件を変えるまで作り直さない）
@@ -54,6 +55,7 @@ const st = {
   rv: { scope: 'added', tag: '', status: 'todo', query: '', limit: 100, cur: null, phoneOpen: false },
   phone: null,                // スマホでチェック {on, running, url, error}
 };
+try { const v = Number(localStorage.getItem('grammar-print-per-q')); if ([30, 60, 90, 120].includes(v)) st.perQ = v; } catch { /* 1分のまま */ }
 try { st.setOpen = JSON.parse(localStorage.getItem('grammar-print-open')) || {}; } catch { /* 覚えていなければ、たたんだまま */ }
 const isStepOrder = () => st.order === 'step' || st.order === 'stepSame';
 const customOn = () => !!st.typeCounts && !isStepOrder();
@@ -160,21 +162,40 @@ function rebuild() {
 }
 
 // ---------- counts for the lists
-let countCache = { key: '', tag: new Map(), unitTag: new Map() };
-function counts() {
-  const key = [st.grade, typesFor('stumble').join(), collectionFor('stumble')].join('|');
-  if (countCache.key === key) return countCache;
-  const tag = new Map(), unitTag = new Map(), types = new Set(typesFor('stumble')), col = collectionFor('stumble');
+// 選んだ範囲で出せる題材の数（形式ごと・難易度ごと）。0 の形式と難易度は、選ぶ前に「なし」と分かるようにする（2026-12-24）
+let availCache = { key: '', by: null };
+function avail() {
+  if (!hasSelection()) return null;
+  const avoid = avoidSet(), key = [selectionKey(), st.view === 'stumble' ? st.grade : '', avoid ? [...avoid].join() : '', [...(GE.S.blockFamilies || [])].join()].join('|');
+  if (availCache.key === key) return availCache.by;
+  const by = {};   // 形式 → 難易度 → 題材
   for (const q of D.questions) {
-    if (q.section === 'entrance' || !types.has(q.type)) continue;
-    if (st.grade !== 'all' && q.grade !== st.grade) continue;
+    if (q.section === 'entrance' || !inSelection(q) || (st.view === 'range' && q.beyond) || avoid?.has(q.family) || GE.S.blockFamilies?.has(q.family)) continue;
+    const t = by[q.type] ||= { all: new Set(), basic: new Set(), standard: new Set() }; t.all.add(q.family); t[q.level]?.add(q.family);
+  }
+  availCache = { key, by }; return by;
+}
+const availType = (t, level = st.level || 'all') => { const a = avail(); return a ? a[t]?.[level]?.size || 0 : null; };
+const availLevel = v => { const a = avail(); return a ? typesFor(st.view).some(t => a[t]?.[v]?.size) : true; };
+let countCache = { key: '', tag: new Map(), unitTag: new Map(), other: new Map(), otherUnit: new Set() };
+function counts() {
+  const level = st.level || 'all', key = [st.grade, typesFor('stumble').join(), collectionFor('stumble'), level].join('|');
+  if (countCache.key === key) return countCache;
+  const tag = new Map(), unitTag = new Map(), other = new Map(), otherUnit = new Set(), types = new Set(typesFor('stumble')), col = collectionFor('stumble');
+  for (const q of D.questions) {
+    if (q.section === 'entrance') continue;
+    const inGrade = st.grade === 'all' || q.grade === st.grade;
+    if (!inGrade || !types.has(q.type) || (level !== 'all' && q.level !== level)) {   // 今の条件では出ない問題：どうすれば出せるかを覚えておく
+      for (const t of GE.tagsOf(q)) { if (!other.has(t)) other.set(t, new Set()); other.get(t).add(inGrade ? 'form' : q.grade); if (inGrade) otherUnit.add(q.unit + '|' + t); }
+      continue;
+    }
     if (col === 'curated' && !q.curated) continue;
     for (const t of GE.tagsOf(q)) {
       if (!tag.has(t)) tag.set(t, new Set()); tag.get(t).add(q.family);
       const k = q.unit + '|' + t; if (!unitTag.has(k)) unitTag.set(k, new Set()); unitTag.get(k).add(q.family);
     }
   }
-  countCache = { key, tag, unitTag };
+  countCache = { key, tag, unitTag, other, otherUnit };
   return countCache;
 }
 const unitFamilies = (() => {
@@ -257,13 +278,15 @@ function stumbleMain() {
     <div id="st-list" class="st-list">${stumbleList()}</div>`;
 }
 function stumbleList() {
-  const c = counts(), stq = GE.searchTargets(st.query), hit = t => GE.tagMatches(t, stq);
-  const row = (t, n) => { const on = st.stumbles.includes(t); return `<button class="st-row ${on ? 'on' : ''}" data-st-pick="${t}" aria-pressed="${on}" ${!n && !on ? 'disabled' : ''}><span class="st-check" aria-hidden="true"></span><span class="st-row-text">${esc(GE.tagName(t))}</span><span class="st-row-n">${n ? n : 'なし'}</span></button>`; };
+  const c = counts(), stq = GE.searchTargets(st.query), hit = t => GE.tagMatches(t, stq), asked = !!st.query.trim();
+  // 今の条件では出せない項目：形式・難易度のせいなら いつも、学年のせいなら 探したときだけ、理由といっしょに出す
+  const why = t => { const o = c.other.get(t); return !o ? '' : o.has('form') ? '今の形式・難易度にはなし' : asked ? `${[...o].sort().map(g => `中${g}`).join('・')}で出せます` : ''; };
+  const row = (t, n) => { const on = st.stumbles.includes(t); return `<button class="st-row ${on ? 'on' : ''} ${n ? '' : 'none'}" data-st-pick="${t}" aria-pressed="${on}" ${!n && !on ? 'disabled' : ''}><span class="st-check" aria-hidden="true"></span><span class="st-row-text">${esc(GE.tagName(t))}</span><span class="st-row-n">${n ? n : why(t) || 'なし'}</span></button>`; };
   let groups;
   if (st.browse === 'book') {
-    groups = D.units.filter(u => st.grade === 'all' || u.grade === st.grade).map(u => ({ title: unitLabel(u), rows: GE.SD.tags.map(x => x.id).filter(t => GE.UNIT_TAGS.get(u.id)?.has(t) && hit(t)).map(t => [t, c.unitTag.get(u.id + '|' + t)?.size || 0]).filter(([t, n]) => n || st.stumbles.includes(t)) }));
+    groups = D.units.filter(u => st.grade === 'all' || u.grade === st.grade).map(u => ({ title: unitLabel(u), rows: GE.SD.tags.map(x => x.id).filter(t => GE.UNIT_TAGS.get(u.id)?.has(t) && hit(t)).map(t => [t, c.unitTag.get(u.id + '|' + t)?.size || 0]).filter(([t, n]) => n || st.stumbles.includes(t) || c.otherUnit.has(u.id + '|' + t)) }));
   } else {
-    groups = GE.SD.units.map(u => ({ title: u.name, rows: u.tags.filter(hit).map(t => [t, c.tag.get(t)?.size || 0]).filter(([t, n]) => n || st.stumbles.includes(t)) }));
+    groups = GE.SD.units.map(u => ({ title: u.name, rows: u.tags.filter(hit).map(t => [t, c.tag.get(t)?.size || 0]).filter(([t, n]) => n || st.stumbles.includes(t) || why(t)) }));
   }
   groups = groups.filter(g => g.rows.length);
   if (!groups.length) return `<p class="st-empty">見つかりませんでした。言い方を変えるか、学年を「全学年」にしてください。</p>`;
@@ -316,6 +339,7 @@ const LEVELS = [['all', 'すべて'], ['basic', '基本'], ['standard', '標準�
 const WEIGHTS = [[1, 'ふつう'], [2, '多め'], [3, 'かなり多め']];
 const AVOIDS = [[0, '除かない'], [1, '前回のプリントの問題を除く'], [3, '最近3回のプリントの問題を除く'], [5, '最近5回のプリントの問題を除く']];
 const ORDERS = [['format', '形式ごとにまとめる'], ['step', 'ステップアップ（やさしい形式から）'], ['stepSame', 'ステップアップ（同じ文で段階を追う）'], ['mixed', '混ぜる']];
+const PERS = [[30, '30秒'], [60, '1分'], [90, '1分30秒'], [120, '2分']];   // 解く時間の目安：1問あたり（先生が選ぶ。実際に測った時間ではない）
 const LETTERS = 'ABCDE';
 const allItems = () => st.variants ? st.variants.flatMap(v => v.items) : st.items;
 function showVariant(i) { const v = st.variants[i]; st.vi = i; st.items = v.items; st.plan = v.plan; st.undo = v.undo; renderPreview(); }
@@ -373,8 +397,9 @@ function renderSettings() {
   const countSeg = stepOn ? `<div class="st-seg st-count st-step-count" role="group" aria-label="1段の問題数">${STEP_COUNTS.map(c => `<button class="${st.stepCount === c ? 'on' : ''}" data-st-step-count="${c}" aria-pressed="${st.stepCount === c}">${c}問</button>`).join('')}</div>${plan?.steps ? `<div class="st-count-note">${plan.steps}段×${per}問${chk ? `＋確かめる${chk}問` : ''}＝計${plan.steps * per + chk}問</div>` : ''}` : `<div class="st-seg st-count" role="group" aria-label="問題数">${COUNTS.map(c => `<button class="${!custom && st.count === c ? 'on' : ''}" data-st-count="${c}" aria-pressed="${!custom && st.count === c}">${c}問</button>`).join('')}<button class="${custom ? 'on' : ''}" id="st-custom" aria-pressed="${custom}" title="問題形式ごとに問題数を決める">形式ごと</button></div>`;
   const typeRows = D.types.filter(t => t.id !== 'word_form').map(t => {
     const on = types.includes(t.id), want = typeCount(t.id), got = plan?.got?.[t.id];
+    const have = availType(t.id), none = have === 0;
     const short = on && custom && ok && !st.fixed && got !== undefined && got < want;
-    return `<div class="st-type ${on ? 'on' : ''} ${short ? 'short' : ''}"><label><input type="checkbox" data-st-type="${t.id}" ${on ? 'checked' : ''}> ${esc(t.label)}</label><button class="st-only" data-st-only="${t.id}" title="${esc(t.label)}だけにする">だけ</button>${on && custom ? `<span class="st-type-n"><input type="number" min="0" max="50" inputmode="numeric" data-st-tcount="${t.id}" value="${want}" aria-label="${esc(t.label)}の問題数">問${short ? `<small>（${got}問まで）</small>` : ''}</span>` : ''}</div>`;
+    return `<div class="st-type ${on ? 'on' : ''} ${short ? 'short' : ''} ${none ? 'none' : ''}"><label><input type="checkbox" data-st-type="${t.id}" ${on ? 'checked' : ''} ${none && !on ? 'disabled' : ''}> ${esc(t.label)}</label>${none ? `<small class="st-type-none">${st.level !== 'all' && availType(t.id, 'all') ? 'この難易度にはなし' : 'この範囲にはなし'}</small>` : `<button class="st-only" data-st-only="${t.id}" title="${esc(t.label)}だけにする">だけ</button>`}${on && custom ? `<span class="st-type-n"><input type="number" min="0" max="50" inputmode="numeric" data-st-tcount="${t.id}" value="${want}" aria-label="${esc(t.label)}の問題数">問${short ? `<small>（${got}問まで）</small>` : ''}</span>` : ''}</div>`;
   }).join('');
   const notes = [];
   if (ok && plan?.issue) notes.push(`<p class="st-warn">${esc(plan.issue)}</p>`);
@@ -398,9 +423,9 @@ function renderSettings() {
     <div class="st-set-head"><h2>${ok ? esc(st.title) : 'プリントの設定'}</h2>${ok ? `<span>${n}問${st.variants ? `×${st.variants.length}種類` : ''}</span>` : ''}</div>
     ${notes.join('')}
     <section class="st-set-sec"><h3>作成目的</h3><select id="st-purpose" aria-label="作成目的">${purposeOf() ? '' : '<option value="" selected>自分で選ぶ</option>'}${PURPOSES.map(([v, l, , , d]) => `<option value="${v}" ${purposeOf() === v ? 'selected' : ''}>${l}（${d}）</option>`).join('')}</select></section>
-    <section class="st-set-sec"><h3>${stepOn ? '1段の問題数' : '問題数'}</h3>${countSeg}</section>
+    <section class="st-set-sec"><h3>${stepOn ? '1段の問題数' : '問題数'}</h3>${countSeg}${ok && n ? `<div class="st-time"><span>解く時間の目安 <b>約${Math.max(1, Math.round(n * st.perQ / 60))}分</b>${st.variants ? '（1種類）' : ''}</span><label>1問<select id="st-per-q" aria-label="1問あたりの時間">${PERS.map(([v, l]) => `<option value="${v}" ${st.perQ === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : ''}</section>
     ${stepOn ? `<section class="st-set-sec"><h3>最後に「確かめる」を付ける</h3><div class="st-seg st-step-check" role="group" aria-label="確かめるの問題数">${CHECK_COUNTS.map(([v, l]) => `<button class="${st.stepCheck === v ? 'on' : ''}" data-st-step-check="${v}" aria-pressed="${st.stepCheck === v}">${l}</button>`).join('')}</div><p class="st-meta">ここまでの段に出ていない文で、本当に分かったかを確かめます。</p></section>` : ''}
-    <section class="st-set-sec"><h3>難易度</h3><div class="st-seg st-level" role="group" aria-label="難易度">${LEVELS.map(([v, l]) => `<button class="${(st.level || 'all') === v ? 'on' : ''}" data-st-level="${v}" aria-pressed="${(st.level || 'all') === v}">${l}</button>`).join('')}</div></section>
+    <section class="st-set-sec"><h3>難易度</h3><div class="st-seg st-level" role="group" aria-label="難易度">${LEVELS.map(([v, l]) => `<button class="${(st.level || 'all') === v ? 'on' : ''}" data-st-level="${v}" aria-pressed="${(st.level || 'all') === v}" ${v !== 'all' && st.level !== v && !availLevel(v) ? 'disabled title="この範囲・形式には、この難易度の問題がありません"' : ''}>${l}</button>`).join('')}</div>${ok && LEVELS.some(([v]) => !availLevel(v)) ? `<p class="st-meta st-level-none">${LEVELS.filter(([v]) => !availLevel(v)).map(([, l]) => `「${l}」`).join('')}の問題は、この範囲・形式にはありません。</p>` : ''}</section>
     ${group('detail', '出題の詳細', `
     <section class="st-set-sec"><h3>問題形式${custom ? `<span class="st-type-total">計${customTotal()}問</span>` : ''}<span class="st-type-all"><button class="st-link" id="st-types-all">すべて</button><button class="st-link" id="st-types-none">すべて外す</button></span></h3><div class="st-types">${typeRows}</div></section>
     ${ok && st.view === 'stumble' && st.stumbles.length > 1 ? `<section class="st-set-sec"><h3>つまずきごとの割合</h3><div class="st-weights">${st.stumbles.map(t => `<div class="st-weight"><span title="${esc(GE.tagName(t))}">${esc(GE.tagName(t))}</span><select data-st-weight="${t}" aria-label="${esc(GE.tagName(t))}の割合">${WEIGHTS.map(([v, l]) => `<option value="${v}" ${(st.weights[t] || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><b>${plan?.perTag?.[t] ?? 0}問</b></div>`).join('')}</div></section>` : ''}
@@ -423,7 +448,7 @@ function renderSettings() {
   <div class="st-set-foot">
     <p class="st-pages" id="st-pages" hidden></p>
     ${ok ? '' : `<p class="st-hint">${st.view === 'stumble' ? 'つまずき' : '単元'}を選ぶと印刷できます。</p>`}
-    ${st.pane === 'pick' ? `<button class="st-primary" id="st-check" ${n ? '' : 'disabled'}>プリントを確認する${n ? `（${n}問）` : ''}</button><button class="st-plain" id="st-print" ${n ? '' : 'disabled'}>確認せずに印刷する</button>` : `<button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>`}
+    ${st.pane === 'pick' ? `<button class="st-primary" id="st-check" ${n ? '' : 'disabled'}>プリントを確認する${n ? `（${n}問）` : ''}</button><button class="st-plain" id="st-print" ${n ? '' : 'disabled'}>確認せずに印刷する</button>` : `<button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>${st.output.startsWith('both') ? `<div class="st-split"><button class="st-plain" data-st-print-part="questions" ${n ? '' : 'disabled'}>問題だけ印刷</button><button class="st-plain" data-st-print-part="answers" ${n ? '' : 'disabled'}>解答だけ印刷</button></div>` : ''}`}
     ${st.api ? `<button class="st-link" id="st-save" ${ok ? '' : 'disabled'}>この条件を保存</button>` : ''}
   </div>`;
   p.querySelector('.st-set').scrollTop = top;
@@ -436,10 +461,11 @@ function bindSettings() {
   p.querySelectorAll('[data-st-step-check]').forEach(b => b.onclick = () => { st.stepCheck = Number(b.dataset.stStepCheck); rebuild(); });
   $('#st-custom')?.addEventListener('click', () => { if (!st.typeCounts) startCustom(); rebuild(); });
   p.querySelectorAll('[data-st-set]>summary').forEach(x => x.onclick = () => { const d = x.parentElement; st.setOpen[d.dataset.stSet] = !d.open; try { localStorage.setItem('grammar-print-open', JSON.stringify(st.setOpen)); } catch { /* 保存できないブラウザ */ } });
+  $('#st-per-q')?.addEventListener('change', e => { st.perQ = Number(e.target.value); try { localStorage.setItem('grammar-print-per-q', st.perQ); } catch { /* 保存できないブラウザ */ } renderSettings(); });
   $('#st-sets').onchange = e => { st.sets = Number(e.target.value); rebuild(); };
   $('#st-avoid-recent')?.addEventListener('change', e => { st.avoidRecent = Number(e.target.value); rebuild(); });
   $('#st-avoid-recent-off')?.addEventListener('click', () => { st.avoidRecent = 0; rebuild(); });
-  $('#st-level-all')?.addEventListener('click', () => { st.level = 'all'; rebuild(); });
+  $('#st-level-all')?.addEventListener('click', () => { st.level = 'all'; if (st.view === 'stumble') renderMain(); rebuild(); });
   $('#st-reset')?.addEventListener('click', resetSettings);
   $('#st-reset-undo')?.addEventListener('click', () => applyCfg(st.resetUndo.before));
   p.querySelectorAll('[data-st-type]').forEach(b => b.onchange = () => { const cur = [...typesFor(st.view)]; toggle(cur, b.dataset.stType); st.types = cur; countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); });
@@ -454,10 +480,11 @@ function bindSettings() {
   $('#st-output').onchange = e => { st.output = e.target.value; look(); };
   $('#st-text-size').onchange = e => { st.textSize = e.target.value; refit(); };
   $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; refit(); };
-  p.querySelectorAll('[data-st-level]').forEach(b => b.onclick = () => { st.level = b.dataset.stLevel; rebuild(); });
+  p.querySelectorAll('[data-st-level]').forEach(b => b.onclick = () => { st.level = b.dataset.stLevel; if (st.view === 'stumble') renderMain(); rebuild(); });
   p.querySelectorAll('[data-st-weight]').forEach(b => b.onchange = () => { st.weights[b.dataset.stWeight] = Number(b.value); rebuild(); });
   let timer; $('#st-print-title').oninput = e => { st.printTitle = e.target.value; st.titleAuto = false; st.titleFor = selectionKey(); $('.st-title-old')?.remove(); clearTimeout(timer); timer = setTimeout(renderPaper, 250); };
-  $('#st-print').onclick = printNow;
+  $('#st-print').onclick = () => printNow();
+  p.querySelectorAll('[data-st-print-part]').forEach(b => b.onclick = () => printNow(b.dataset.stPrintPart));
   $('#st-check')?.addEventListener('click', () => setPane('paper'));
   $('#st-title-suggest')?.addEventListener('click', () => { st.printTitle = suggestTitle(); st.titleAuto = true; renderSettings(); renderPaper(); });
   const setTypes = ts => { st.types = ts; if (st.typeCounts) startCustom(); countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); };
@@ -590,12 +617,17 @@ function replaceItem(i) {
 }
 
 // ---------- print
-function printNow() {
+let partKey = '';   // 直前に「問題だけ」「解答だけ」で印刷したプリント。同じプリントのもう片方は、記録を2件にしない
+const printKey = () => JSON.stringify([allItems().map(it => it.qid), st.seed]);
+function printNow(part = '') {   // part：questions（問題だけ）・answers（解答だけ。解説の選び方はそのまま）
   if (!st.items.length) return;
-  preparePrint();
-  window.print();
-  saveHistory();
+  const keep = st.output, key = printKey(), again = part && partKey === key;
+  if (part) st.output = part === 'questions' ? 'questions' : keep.replace(/^both/, 'answers');
+  try { preparePrint(); window.print(); } finally { st.output = keep; }
+  partKey = part ? key : '';
+  if (!again) saveHistory();
 }
+window.addEventListener('afterprint', () => setTimeout(() => { if (partKey && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
 function openLegacy() {
   if (isMake() && hasSelection()) applyToEngine();
   Object.assign(GE.S, { studioPractice: false, easy: false, onePage: false, setLabel: '', view: 'builder' });
