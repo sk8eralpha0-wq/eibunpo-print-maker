@@ -222,3 +222,7 @@
 #print-root .answers-page.t-large .paper-answer.brief b{font-size:11.5pt}
 #print-root .answers-page.t-large .paper-answer.brief p{font-size:11pt}
 .paper-section .step-note{margin-left:.8em;font-size:.72em;font-weight:400}
+/* 2026-12-24：何種類かまとめて作るときの A・B・C と、種類の切れ目 */
+#print-root .d-set{font-size:11pt;color:#111}
+#print-root>section.set-start{break-before:page;page-break-before:always}
+#print-root.multi>.d-page{break-after:auto!important;page-break-after:auto!important}
