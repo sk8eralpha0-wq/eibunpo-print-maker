@@ -48,9 +48,9 @@ const DEEP = {
       const toks = q => [q.s, q.b, ...(q.neg ? ['not'] : []), q.w];
       const P = {   // 問題の形。html：紙に出す文／a：答え／how：考え方
         find: q => ({ type: 'find', html: `<p>${en(esc(q.en))}</p>`, a: `主語 ${q.s}　動詞 ${q.b}`, skill: 1, en: q.en }),
-        be: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${mixed(['am', 'are'], r).join(' / ')} )</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.b, how: `主語が ${q.s} なので ${q.b}`, skill: q.s === 'I' ? 5 : 6, en: q.en }),
-        pos: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${side(`${q.b} not`, `not ${q.b}`).join(' / ')} )</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: `${q.b} not`, how: `not は ${q.b} のすぐ後ろ`, skill: 13, en: q.en }),
-        an: q => { const w = q.w.replace(/^a /, ''), noun = /^a /.test(q.w); return { type: 'choice', html: `<p>${en(`${q.s} ${q.b} <b class="l-ch">( ${mixed([w, 'a ' + w], r).join(' / ')} )</b>.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.w, how: noun ? `${w} は「人」を表す言葉なので a を付ける` : `${w} は「ようす」を表す言葉なので a は付けない`, skill: 9, en: q.en }; },
+        be: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${mixed(['am', 'are'], r).join(' / ')}\u00a0)</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.b, how: `主語が ${q.s} なので ${q.b}`, skill: q.s === 'I' ? 5 : 6, en: q.en }),
+        pos: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${side(`${q.b} not`, `not ${q.b}`).join(' / ')}\u00a0)</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: `${q.b} not`, how: `not は ${q.b} のすぐ後ろ`, skill: 13, en: q.en }),
+        an: q => { const w = q.w.replace(/^a /, ''), noun = /^a /.test(q.w); return { type: 'choice', html: `<p>${en(`${q.s} ${q.b} <b class="l-ch">( ${mixed([w, 'a ' + w], r).join(' / ')}\u00a0)</b>.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.w, how: noun ? `${w} は「人」を表す言葉なので a を付ける` : `${w} は「ようす」を表す言葉なので a は付けない`, skill: 9, en: q.en }; },
         fill: q => ({ type: 'fill', html: `<p>${en(`${q.s} ${gap}${q.neg ? ' ' + gap : ''} ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.b + (q.neg ? ' not' : ''), how: q.neg ? `${q.s} には ${q.b}、「ではない」は be動詞のすぐ後ろに not` : `主語が ${q.s} なので ${q.b}`, skill: q.neg ? 13 : q.s === 'I' ? 5 : 6, en: q.en }),
         order: q => ({ type: 'order', html: `<p class="l-ja">${esc(q.ja)}</p><p>${en(`( ${mixed(toks(q), r).map(esc).join(' / ')} )`)}</p>${staff}`, a: q.en, how: why(q), skill: q.neg ? 13 : /^a /.test(q.w) ? 7 : 8, en: q.en }),
         rewrite: q => ({ type: 'rewrite', html: `<p>${en(esc(q.en.replace(' not', '')))}</p>${staff}`, a: q.en, how: `${q.b} をさがして、そのすぐ後ろに not を入れる`, skill: 13, en: q.en }),
@@ -112,7 +112,7 @@ const DEEP = {
       const take = picker(r, { vw: 2.5, v: 3.5, s: 2.5 }), side = sides(r), other = sides(r);
       const toks = q => q.k === 2 ? ['Do', 'you', q.v, q.w] : [q.s, ...(q.k ? ['do', 'not'] : []), q.v, q.w];
       const why = q => q.k === 2 ? `Do → you → ${q.v} → ${q.w}。最後は ?` : `主語 ${q.s}${q.k ? ' → do not' : ''} → ${q.v} → ${q.w}${q.k ? '（don’t でも正しい）' : ''}`;
-      const ja = q => `<p class="l-ja">${esc(q.ja)}</p>`, ch = (a, b) => `<b class="l-ch">( ${side(a, b).join(' / ')} )</b>`   /* a が正解 */;
+      const ja = q => `<p class="l-ja">${esc(q.ja)}</p>`, ch = (a, b) => `<b class="l-ch">( ${side(a, b).join(' / ')}\u00a0)</b>`   /* a が正解 */;
       const P = {
         find: q => ({ type: 'find', html: `<p>${en(esc(q.en))}</p>`, a: `主語 ${q.s}　動詞 ${q.v}`, skill: 1, en: q.en }),
         kind: q => ({ type: 'choice', html: `<p>${en(`${q.s} ${ch(q.v, q.k === 3 ? 'like' : q.b)} ${q.w}.`)}</p>${ja(q)}`, a: q.v, how: q.k === 3 ? `ようすを言う文なので be動詞の ${q.b}` : `${/好き/.test(q.ja) ? '「好き」' : '動き'}を言う文なので一般動詞の ${q.v}`, skill: 4, en: q.en }),
