@@ -619,6 +619,7 @@ function framePrintCss() {   // 画面の CSS のうち、印刷用（@media pri
 const FRAME_CSS = `html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{background:#cdd6df!important;margin:0}body{padding:18px 0 40px}
 #print-root{display:block!important;margin:0 auto}
 #print-root>section{box-sizing:border-box!important;background:#fff!important;margin:0 auto 18px!important;padding:14mm 13mm!important;box-shadow:0 1px 4px rgba(20,30,50,.25);overflow:hidden}
+#print-root>.l-page>footer{left:13mm;right:13mm;bottom:12mm}
 #print-root.p-A4>section{width:210mm!important;min-height:297mm}#print-root.p-B5>section{width:182mm!important;min-height:257mm}
 #print-root .pv-act{position:absolute;top:-1mm;right:0;display:none;gap:4px;z-index:5;font-family:"Hiragino Sans",sans-serif}
 #print-root article.pv-q{position:relative}
@@ -737,19 +738,32 @@ window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && i
 // ---------- はじめて習う生徒向けの冊子（lesson.js）。1単元を選ぶと、解説・練習・解答の冊子ができる
 let lessonSeeds = {}; try { lessonSeeds = JSON.parse(localStorage.getItem('grammar-lesson-seed')) || {}; } catch { /* 覚えていなければ1番 */ }   // 解答をあとから印刷しても合うように、単元ごとの冊子番号を覚える
 const lessonSeed = () => lessonSeeds[st.lesson] || 1;
+// 冊子の設定（練習量・単語・確認テスト・学習項目）も覚える。項目は単元ごと
+let lessonSet = { deep: false, level: 'base', vocab: 0, test: false, parts: {} }; try { const v = JSON.parse(localStorage.getItem('grammar-lesson-set')); if (v && typeof v === 'object') lessonSet = { ...lessonSet, ...v, parts: v.parts || {} }; } catch { /* 覚えていなければ基本 */ }
+const lessonOpt = () => window.LESSON.setting(st.lesson, { ...lessonSet, parts: lessonSet.parts[st.lesson] });
+function lessonChange(v) { Object.assign(lessonSet, v); try { localStorage.setItem('grammar-lesson-set', JSON.stringify(lessonSet)); } catch { /* 保存できないブラウザ */ } const at = document.activeElement, sel = at?.dataset && Object.entries(at.dataset).find(([k]) => k.startsWith('ls')); renderMain(); if (sel) $(`#ls-view [data-${sel[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${sel[1]}"]`)?.focus({ preventScroll: true }); }
+function lessonSettings() {
+  const o = lessonOpt(), seg = (label, attr, list, cur) => `<div class="ls-set"><span>${label}</span><div class="st-seg" role="group" aria-label="${label}">${list.map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div></div>`;
+  const parts = window.LESSON.data[st.lesson].parts, depth = window.LESSON.deep.has(st.lesson) ? seg('くわしさ', 'data-ls-deep', [['', '標準'], ['1', '超基礎']], o.deep ? '1' : '') : '';
+  if (o.deep) return `<div class="ls-sets">${depth}<p class="st-note">前提の単語と語順から、1歩ずつ教えます。はじめて英語を習う生徒・学び直しの生徒向けです。</p></div>`;
+  return `<div class="ls-sets">${depth}${seg('練習量', 'data-ls-level', Object.entries(window.LESSON.levels).map(([k, v]) => [k, v.name]), o.level)}${seg('使う単語', 'data-ls-vocab', [[1, '小学校の語'], [2, '中1まで'], [0, '制限なし']], o.vocab)}
+    <div class="ls-set"><span>確認テスト</span><label class="ls-check"><input type="checkbox" data-ls-test="1" ${o.test ? 'checked' : ''}> 最後に2ページ付ける</label></div>
+    <details class="ls-parts" ${lessonSet.open ? 'open' : ''}><summary>学習項目 <b>${o.parts.length === parts.length ? `${parts.length}つすべて` : `${parts.length}つのうち${o.parts.length}つ`}</b></summary>${parts.map((p, i) => `<label class="ls-check"><input type="checkbox" data-ls-part="${i}" ${o.parts.includes(i) ? 'checked' : ''} ${o.parts.length === 1 && o.parts.includes(i) ? 'disabled' : ''}> ${i + 1}　${esc(p.h)}</label>`).join('')}</details></div>`;
+}
 function lessonMain() {
   const u = st.lesson && unitById(st.lesson);
   return head('単元の解説・基本練習', 'その単元をはじめて習う生徒のための冊子です。1つ教えるごとに練習が付き、最後に解答が付きます。') +
-    `<div class="ls-box"><div class="ls-list">${gradeTabs(st.lessonGrade, 'data-ls-grade', false)}<div class="st-rows st-units">${D.units.filter(x => x.grade === st.lessonGrade && window.LESSON.has(x.id)).map(x => `<button class="st-row ls-row ${x.id === st.lesson ? 'on' : ''}" data-ls-unit="${x.id}" aria-pressed="${x.id === st.lesson}"><span class="st-row-no st-tile g-${x.grade}">${String(x.order).padStart(2, '0')}</span><span class="st-row-text">${esc(x.title)}<small>${window.LESSON.data[x.id].parts.length}つに分けて教えます</small></span></button>`).join('')}</div></div>
-    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button><button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button><button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button><span class="st-note" id="ls-info"></span></div><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
+    `<div class="ls-box"><div class="ls-list">${gradeTabs(st.lessonGrade, 'data-ls-grade', false)}<div class="st-rows st-units">${D.units.filter(x => x.grade === st.lessonGrade && window.LESSON.has(x.id)).map(x => `<button class="st-row ls-row ${x.id === st.lesson ? 'on' : ''}" data-ls-unit="${x.id}" aria-pressed="${x.id === st.lesson}"><span class="st-row-no st-tile g-${x.grade}">${String(x.order).padStart(2, '0')}</span><span class="st-row-text">${esc(x.title)}<small>${window.LESSON.data[x.id].parts.length}つに分けて教えます${window.LESSON.deep.has(x.id) ? '・超基礎あり' : ''}</small></span></button>`).join('')}</div></div>
+    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button>${lessonOpt().deep ? '<button class="st-link" data-ls-print="guide">講師用の資料</button>' : '<button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button>'}<button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button>${lessonSet.test || lessonOpt().deep ? '<button class="st-link" data-ls-print="test">確認テストだけ</button>' : ''}</div>${lessonSettings()}<p class="st-note" id="ls-info" role="status"></p><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
 }
-function setLessonPrint(part) { const keep = GE.S.paper; GE.S.paper = 'A4'; const m = window.LESSON.markup(st.lesson, lessonSeed(), part); GE.setPrint(m.html); GE.S.paper = keep; return m; }
+function setLessonPrint(part) { const keep = GE.S.paper; GE.S.paper = 'A4'; const m = window.LESSON.markup(st.lesson, lessonSeed(), part, lessonOpt()); GE.setPrint(m.html); GE.S.paper = keep; return m; }
 function drawLesson() {
   const f = $('#ls-frame'); if (!f) return;
   const m = setLessonPrint('all'), d = frameDoc(f), r = d.getElementById('print-root');   // 印刷の中身も入れておく（⌘P でも同じ冊子が出る）
   r.className = 'p-A4 ls-print'; r.innerHTML = m.html; if (d.scrollingElement) d.scrollingElement.scrollTop = 0;
   const a = r.querySelector('.l-answers'), n = Math.max(1, Math.ceil((a.getBoundingClientRect().height / (96 / 25.4) - 28) / 262));
-  $('#ls-info').textContent = `A4・解説${m.pages.teach}ページ＋練習${m.pages.drill}ページ＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}`;
+  const b = m.book, few = b.set.vocab && b.over ? `「${window.LESSON.vocab[b.set.vocab]}」だけでは足りないので、それより難しい語の問題が${b.over}問入っています。` : '';
+  $('#ls-info').textContent = b.deep ? `問題${b.count}問 ／ A4・冊子${m.pages.body}ページ（確認テスト2ページをふくむ）＋解答${n}ページほど ／ 講師用の資料は別に印刷 ／ 冊子番号 ${lessonSeed()}` : `練習${b.count - (b.test ? Object.values(b.test).flat().length : 0)}問 ／ A4・解説${m.pages.teach}ページ＋練習${m.pages.drill}ページ${m.pages.test ? `＋確認テスト${m.pages.test}ページ` : ''}＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}${few ? '\n' + few : ''}`;
   fitFrame(f, 'A4');
 }
 function bindLesson() {
@@ -757,6 +771,12 @@ function bindLesson() {
   m.querySelectorAll('[data-ls-grade]').forEach(b => b.onclick = () => { st.lessonGrade = Number(b.dataset.lsGrade); renderMain(); });
   m.querySelectorAll('[data-ls-unit]').forEach(b => b.onclick = () => { st.lesson = b.dataset.lsUnit; renderMain(); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); });
   m.querySelectorAll('[data-ls-print]').forEach(b => b.onclick = () => { setLessonPrint(b.dataset.lsPrint); window.print(); });
+  m.querySelectorAll('[data-ls-deep]').forEach(b => b.onclick = () => lessonChange({ deep: !!b.dataset.lsDeep }));
+  m.querySelectorAll('[data-ls-level]').forEach(b => b.onclick = () => lessonChange({ level: b.dataset.lsLevel }));
+  m.querySelectorAll('[data-ls-vocab]').forEach(b => b.onclick = () => lessonChange({ vocab: Number(b.dataset.lsVocab) }));
+  m.querySelectorAll('[data-ls-test]').forEach(b => b.onchange = () => lessonChange({ test: b.checked }));
+  m.querySelectorAll('[data-ls-part]').forEach(b => b.onchange = () => { const all = lessonOpt().parts, i = Number(b.dataset.lsPart), next = b.checked ? [...all, i].sort((x, y) => x - y) : all.filter(x => x !== i), whole = next.length === window.LESSON.data[st.lesson].parts.length; const parts = { ...lessonSet.parts }; if (whole) delete parts[st.lesson]; else parts[st.lesson] = next; lessonChange({ parts }); });
+  m.querySelector('.ls-parts')?.addEventListener('toggle', e => { lessonSet.open = e.target.open; });
   $('#ls-shuffle')?.addEventListener('click', () => { lessonSeeds[st.lesson] = Math.floor(Math.random() * 900000 + 100000); try { localStorage.setItem('grammar-lesson-seed', JSON.stringify(lessonSeeds)); } catch { /* 保存できないブラウザ */ } renderMain(); });
   drawLesson();
 }
