@@ -40,6 +40,9 @@ const st = {
   level: 'all',               // 難易度 all・basic（基本）・standard（標準）。作り方ごとに覚える
   weights: {},                // つまずきごとの出題の重み {つまずきID: 1|2|3}（2026-12-18）
   wordMax: 0,                 // 単語のやさしさ 0（すべて）・1（小学校の語）・2（中1まで）・3（中2まで）。作り方ごとに覚える
+  mark: true,                 // 採点用QRを付ける（2026-12-25）
+  gradeMax: 0,                // 採点から作った対策プリント：この学年までの問題だけ（0なら全学年）
+  mk: null,                   // 採点中のプリント {items, layout, order, set, lost, label, wrong:Set, off:Set, per}
   words: false,               // 単語リストを別の紙に付ける
   textSize: 'normal', answerSpace: 'normal',   // 印刷の文字の大きさ・解答欄の広さ
   items: [], plan: null, title: '', undo: [], paper: 'A4', output: 'both',
@@ -90,7 +93,7 @@ function applyToEngine() {
     Object.assign(S, { units: [...st.range], grade: gs.size === 1 ? [...gs][0] : 'all', level: st.level || 'all', wordMax: st.wordMax });
     for (const id of st.range) S.weights[id] = 1;
   }
-  S.types = [...typesFor(mode)];
+  S.types = [...typesFor(mode)]; S.gradeMax = mode === 'stumble' ? st.gradeMax : 0;
   S.collection = collectionFor(mode);
   S.order = st.order || 'format';   // 2026-12-17：どの画面も既定は形式ごと
   S.count = st.count; S.stepCount = st.stepCount; S.stepCheck = st.stepCheck; S.seed = st.seed;
@@ -216,6 +219,8 @@ function render() {
     <div class="st-brand"><span class="st-mark" aria-hidden="true"></span><div><b>総合文法</b><small>プリント作成</small></div></div>
     <div class="st-nav-label">プリントを作る</div>
     ${navButton('stumble', 'つまずきから')}${navButton('range', '単元・テスト範囲から')}
+    <div class="st-nav-label">採点</div>
+    ${navButton('mark', '採点・対策プリント')}
     <div class="st-nav-label">記録</div>
     ${navButton('presets', '保存した条件', st.presets.length)}${navButton('history', '作ったプリント', st.history.length)}
     <div class="st-nav-spacer"></div>
@@ -248,8 +253,8 @@ function switchView(v) {
   root.querySelector('#st-main').scrollTop = 0;
 }
 
-const CFG_KEYS = ['count', 'types', 'typeCounts', 'order', 'level', 'wordMax', 'stepCount', 'stepCheck', 'avoidRecent', 'sets'];
-const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', wordMax: 0, stepCount: 10, stepCheck: 0, avoidRecent: 0, sets: 1 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal', fitOne: false, words: false };
+const CFG_KEYS = ['count', 'types', 'typeCounts', 'order', 'level', 'wordMax', 'stepCount', 'stepCheck', 'avoidRecent', 'sets', 'gradeMax'];
+const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', wordMax: 0, stepCount: 10, stepCheck: 0, avoidRecent: 0, sets: 1, gradeMax: 0 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal', fitOne: false, words: false, mark: true };
 function saveModeCfg() { if (isMake()) st.modeCfg[st.view] = Object.fromEntries(CFG_KEYS.map(k => [k, st[k] && typeof st[k] === 'object' ? (Array.isArray(st[k]) ? [...st[k]] : { ...st[k] }) : st[k]])); }
 function loadModeCfg() {   // 作り方ごとに問題数・形式・出題順を覚える（つまずきで決めた形式が、単元の画面に移らない）
   if (!isMake()) return;
@@ -271,6 +276,7 @@ function drawMain() {
   if (st.view === 'stumble') m.innerHTML = stumbleMain();
   else if (st.view === 'range') m.innerHTML = rangeMain();
   else if (st.view === 'presets') m.innerHTML = presetsMain();
+  else if (st.view === 'mark') { m.innerHTML = markMain(); bindMark(); return; }
   else if (st.view === 'review') { m.innerHTML = reviewMain(); bindReview(); return; }
   else m.innerHTML = historyMain();
   bindMain();
@@ -349,6 +355,7 @@ function bindMain() {
   m.querySelectorAll('[data-st-go]').forEach(b => b.onclick = () => switchView(b.dataset.stGo));
   m.querySelectorAll('[data-st-open-preset]').forEach(b => b.onclick = () => openPreset(st.presets[Number(b.dataset.stOpenPreset)]));
   m.querySelectorAll('[data-st-del-preset]').forEach(b => b.onclick = () => deletePreset(st.presets[Number(b.dataset.stDelPreset)]));
+  m.querySelectorAll('[data-st-mark]').forEach(b => b.onclick = () => markHistory(st.history[Number(b.dataset.stMark)]));
   m.querySelectorAll('[data-st-reprint]').forEach(b => b.onclick = () => openHistory(st.history[Number(b.dataset.stReprint)], false));
   m.querySelectorAll('[data-st-fresh]').forEach(b => b.onclick = () => openHistory(st.history[Number(b.dataset.stFresh)], true));
   m.querySelectorAll('[data-st-del-history]').forEach(b => b.onclick = () => deleteHistory(st.history[Number(b.dataset.stDelHistory)]));
@@ -455,6 +462,7 @@ function drawSettings() {
   if (ok && n && plan?.fit?.cut && plan.fit.ok) notes.push(`<p class="st-meta st-fit-note">1枚に収まるように、${n}問に減らしました（設定は${stepOn ? `${plan.steps}段×${st.stepCount}問${st.stepCheck ? `＋${st.stepCheck}問` : ''}` : `${custom ? customTotal() : st.count}問`}）。</p>`);
   if (ok && n && st.setsShort && !st.fixed) notes.push(`<p class="st-warn st-sets-note">重ならない問題が足りないので、${st.variants ? `${st.variants.length}種類` : '1種類だけ'}にしました（設定は${st.sets}種類）。</p>`);
   if (ok && n && fitting() && !fitsOne(st.items)) notes.push(`<p class="st-warn st-fit-note">1枚に入りきりません。${st.fixed || st.undo.length ? '問題を外すか、差し替えてください。' : '問題形式を減らすか、文字や解答欄を「ふつう」にしてください。'}</p>`);
+  if (st.gradeMax && st.view === 'stumble') notes.push(`<p class="st-meta st-avoid">中${st.gradeMax}までの問題から選んでいます <button class="st-link" id="st-grade-max-off">全学年から選ぶ</button></p>`);
   const other = Object.entries(plan?.other || {});
   if (ok && n && other.length && !st.fixed) notes.push(`<p class="st-meta st-other-note">この範囲には全部の段がそろう文が足りないため、${other.map(([name, c]) => `「${esc(name)}」の${c}問`).join('・')}は、同じ文法の別の文です。</p>`);
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
@@ -489,6 +497,8 @@ function drawSettings() {
       <label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label>
       <label>枚数<select id="st-fit-one" ${GE.S.layout === 'drill' ? '' : 'disabled'}><option value="">おまかせ</option><option value="1" ${st.fitOne ? 'selected' : ''}>問題を1枚に収める</option></select></label>
       ${GE.S.layout === 'drill' ? '' : '<p class="st-meta">「1枚に収める」は、形が「ドリル」のときに使えます。</p>'}
+      <label>採点用QR<select id="st-mark-qr"><option value="1" ${st.mark ? 'selected' : ''}>付ける</option><option value="" ${st.mark ? '' : 'selected'}>付けない</option></select></label>
+      ${st.mark && n > window.MARK.MAX ? `<p class="st-meta">${window.MARK.MAX}問より多いプリントには付きません。「作ったプリント」から採点できます。</p>` : ''}
       <label>文字<select id="st-text-size"><option value="normal" ${st.textSize === 'normal' ? 'selected' : ''}>ふつう</option><option value="large" ${st.textSize === 'large' ? 'selected' : ''}>大きめ</option></select></label>
       <label>解答欄<select id="st-answer-space"><option value="normal" ${st.answerSpace === 'normal' ? 'selected' : ''}>ふつう</option><option value="wide" ${st.answerSpace === 'wide' ? 'selected' : ''}>広め</option></select></label>
     </section>`)}
@@ -521,6 +531,7 @@ function bindSettings() {
   p.querySelectorAll('[data-st-type]').forEach(b => b.onchange = () => { const cur = [...typesFor(st.view)]; toggle(cur, b.dataset.stType); st.types = cur; countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); });
   p.querySelectorAll('[data-st-tcount]').forEach(b => b.onchange = () => { st.typeCounts = { ...st.typeCounts, [b.dataset.stTcount]: Math.max(0, Math.min(50, Math.floor(Number(b.value) || 0))) }; rebuild(); });
   $('#st-order').onchange = e => { st.order = e.target.value; rebuild(); };
+  $('#st-grade-max-off')?.addEventListener('click', () => { st.gradeMax = 0; rebuild(); });
   $('#st-avoid-off')?.addEventListener('click', () => { st.avoid = null; rebuild(); });
   const refit = was => { if ((was || fitting()) && !st.fixed && !st.undo.length && !st.variants?.some(v => v.undo.length)) rebuild(); else look(); };   // 1枚に入る問題数が変わるので選び直す。差し替えたあとは、選んだ問題を残す
   const look = () => { renderSettings(); renderPaper(); };   // 見た目だけの設定：問題は選び直さない
@@ -529,6 +540,7 @@ function bindSettings() {
   $('#st-paper').onchange = e => { st.paper = e.target.value; refit(); };
   p.querySelectorAll('[data-st-words]').forEach(b => b.onclick = () => { st.words = !!b.dataset.stWords; look(); });
   $('#st-output').onchange = e => { st.output = e.target.value; look(); };
+  $('#st-mark-qr').onchange = e => { st.mark = !!e.target.value; refit(); };
   $('#st-text-size').onchange = e => { st.textSize = e.target.value; refit(); };
   $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; refit(); };
   p.querySelectorAll('[data-st-word-max]').forEach(b => b.onclick = () => { st.wordMax = Number(b.dataset.stWordMax); if (st.view === 'stumble') renderMain(); rebuild(); });
@@ -549,7 +561,7 @@ function bindSettings() {
 
 // ---------- center: the print as it will come out（印刷と同じ中身を、紙の大きさのまま縮小して見せる）
 function syncPrint() {
-  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), words: st.words, set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief|teacher)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : st.output.endsWith('_teacher') ? 'teacher' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
+  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), words: st.words, mark: st.mark, set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief|teacher)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : st.output.endsWith('_teacher') ? 'teacher' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
   GE.setPrint(GE.printMarkup());
 }
 function preparePrint() {   // 印刷する中身。何種類かあるときは、問題を A・B・C の順に、そのあと解答を A・B・C の順に並べる
@@ -685,7 +697,7 @@ function printNow(part = '') {   // part：questions（問題だけ。単語リ�
 }
 window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax });
 function restore(s) {
   if (s.view === 'unit') s = { ...s, view: 'range', range: s.unit ? [s.unit] : [], rangeGrade: unitById(s.unit)?.grade || 1 };   // 以前の「単元から」で保存した条件
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
@@ -694,7 +706,7 @@ function restore(s) {
   // 2026-12-23 から保存している設定。それより前の記録にはないので、既定に戻す（前に開いていたプリントの設定を引きつがない）
   st.stepCount = s.stepCount || 10; st.stepCheck = s.stepCheck || 0; st.avoidRecent = s.avoidRecent || 0; st.sets = s.sets || 1; st.level = s.level || 'all'; st.wordMax = s.wordMax || 0; st.weights = { ...(s.weights || {}) };
   for (const k of ['textSize', 'answerSpace', 'output', 'paper']) if (s[k]) st[k] = s[k];
-  st.fitOne = !!s.fitOne; st.words = !!s.words;
+  st.fitOne = !!s.fitOne; st.words = !!s.words; st.mark = s.mark !== false; st.gradeMax = s.gradeMax || 0;
   st.titleAuto = !!st.printTitle && (s.titleAuto ?? (isMake() && hasSelection() && st.printTitle === suggestTitle())); st.titleFor = selectionKey();
   if (PUBLIC && st.view === 'review') st.view = 'stumble';
   countCache.key = '';
@@ -790,8 +802,89 @@ function openHistory(h, fresh) {
 }
 function historyMain() {
   if (!st.api) return head('作ったプリント', 'このMacのアプリから開いたときに使えます。');
-  return head('作ったプリント', '印刷したプリントの記録です（新しい順）。同じものを刷り直したり、前回と違う問題で作り直したりできます。') + (st.history.length ? `<div class="st-table" role="list">${st.history.map((h, i) => `<div class="st-trow" role="listitem"><div class="st-tmain"><b>${esc(h.title)}</b><small>${esc(h.createdAt)}・${(k => k > 1 ? `${k}種類・計` : '')(new Set((h.items || []).map(it => it.set || 0)).size)}${h.qids.length}問${h.paper ? '・' + esc(h.paper) : ''}</small></div><div class="st-card-actions"><button data-st-reprint="${i}">同じプリントを開く</button><button data-st-fresh="${i}">前回と違う問題で作る</button><button class="st-link danger" data-st-del-history="${i}">削除</button></div></div>`).join('')}</div><p class="st-note">記録しているのは題名・条件・問題の番号だけです。生徒の情報や解答は記録しません。</p>` : `<div class="st-blank"><h2>まだありません</h2><p>プリントを印刷すると、ここに記録が残ります。</p><div class="st-blank-go"><button class="st-primary small" data-st-go="stumble">つまずきから作る</button><button class="st-plain" data-st-go="range">単元・テスト範囲から作る</button></div></div>`);
+  return head('作ったプリント', '印刷したプリントの記録です（新しい順）。同じものを刷り直したり、前回と違う問題で作り直したりできます。') + (st.history.length ? `<div class="st-table" role="list">${st.history.map((h, i) => `<div class="st-trow" role="listitem"><div class="st-tmain"><b>${esc(h.title)}</b><small>${esc(h.createdAt)}・${(k => k > 1 ? `${k}種類・計` : '')(new Set((h.items || []).map(it => it.set || 0)).size)}${h.qids.length}問${h.paper ? '・' + esc(h.paper) : ''}</small></div><div class="st-card-actions"><button data-st-mark="${i}">採点する</button><button data-st-reprint="${i}">同じプリントを開く</button><button data-st-fresh="${i}">前回と違う問題で作る</button><button class="st-link danger" data-st-del-history="${i}">削除</button></div></div>`).join('')}</div><p class="st-note">記録しているのは題名・条件・問題の番号だけです。生徒の情報や解答は記録しません。</p>` : `<div class="st-blank"><h2>まだありません</h2><p>プリントを印刷すると、ここに記録が残ります。</p><div class="st-blank-go"><button class="st-primary small" data-st-go="stumble">つまずきから作る</button><button class="st-plain" data-st-go="range">単元・テスト範囲から作る</button></div></div>`);
 }
+
+// ---------- 採点と対策プリント（2026-12-25）：QR（src/mark.js）か「作ったプリント」から開き、まちがえた番号を押す
+const LIMIT_TAGS = 5;   // はじめから選んでおくつまずきの数（まちがいの多い順）
+function openMark(m) { st.mk = { wrong: new Set(), off: new Set(), per: 0, lost: 0, ...m }; const list = window.MARK.summary(st.mk.items, st.mk.wrong); list.slice(LIMIT_TAGS).forEach(x => st.mk.off.add(x.tag)); if (isMake()) saveModeCfg(); st.view = 'mark'; st.pane = 'pick'; render(); $('#st-main').scrollTop = 0; window.scrollTo(0, 0); }
+function markFromHash() {   // #m=…（QR）と &x=…（まちがいの印。別の端末に渡すとき）
+  const p = new URLSearchParams(location.hash.slice(1)), code = p.get('m'); if (!code) return false;
+  try { const m = window.MARK.decode(code); openMark({ ...m, wrong: window.MARK.wrongOf(p.get('x'), m.items.length), label: '' }); } catch (e) { st.mk = null; st.view = 'mark'; render(); GE.toast(e.message); }
+  return true;
+}
+function markHistory(h, set = 0) {
+  const all = (h.items?.length ? h.items : h.qids.map(qid => ({ qid }))), sets = [...new Set(all.map(it => it.set || 0))], mine = all.filter(it => (it.set || 0) === sets[set]);
+  const items = mine.filter(it => Q.get(it.qid)).map(({ qid, focus, check }) => ({ qid, ...(focus ? { focus } : {}), ...(check ? { check } : {}) }));
+  if (!items.length) { GE.toast('このプリントの問題が見つかりません。'); return; }
+  openMark({ items, lost: mine.length - items.length, layout: GE.S.layout, order: h.state?.order || 'format', set: sets.length > 1 ? set + 1 : 0, label: `${h.title}（${h.createdAt}）`, from: sets.length > 1 ? { h, sets: sets.length } : null });
+}
+function markHeads(m) { const S = GE.S, keep = { layout: S.layout, order: S.order }; Object.assign(S, { layout: m.layout, order: m.order }); try { return GE.sectionHeads(m.items); } finally { Object.assign(S, keep); } }
+const markLabel = h => h.answerLabel.replace(/\.$/, '');
+const markLink = () => { const m = st.mk, code = window.MARK.encode(m.items, m); return code ? `#m=${code}${m.wrong.size ? `&x=${window.MARK.maskOf(m.wrong, m.items.length)}` : ''}` : ''; };
+function markText(q) {   // どの問題かが分かるだけの短い文。答えになる英文は出さない
+  if (q.type === 'choice_inline' || q.type === 'fill_blank') return q.prompt.replace('(　　　)', '(　)');
+  if (q.type === 'rewrite') return `${q.en}（${q.instruction}）`;
+  return q.type === 'en_to_ja' ? q.en : GE.questionJapanese(q);
+}
+function markMain() {
+  const m = st.mk;
+  if (!m) return head('採点・対策プリント', 'まちがえた問題を選ぶと、その生徒に合わせた対策プリントができます。') + `<ol class="st-mk-how"><li><b>生徒のプリントのQRを読み取る</b><span>スマホやタブレットのカメラで、問題の1枚目の右上にあるQRを写し、出てきたリンクを開きます。</span></li><li><b>まちがえた番号を押す</b><span>はじめは全部○です。×の問題だけ押します。</span></li><li><b>「対策プリントを作る」を押す</b><span>まちがいの多いつまずきほど多く、前のプリントとはちがう問題で作ります。</span></li></ol>
+    <h2 class="st-mk-h2">QRを使わずに採点する</h2>${st.history.length ? `<div class="st-table" role="list">${st.history.slice(0, 10).map((h, i) => `<div class="st-trow" role="listitem"><div class="st-tmain"><b>${esc(h.title)}</b><small>${esc(h.createdAt)}・${h.qids.length}問</small></div><div class="st-card-actions"><button data-st-mark="${i}">採点する</button></div></div>`).join('')}</div>` : '<p class="st-note">この端末で印刷したプリントが、ここに並びます。</p>'}`;
+  const heads = markHeads(m), n = m.items.length, groups = [];
+  m.items.forEach((it, i) => { const h = heads[i], [big, small] = h.answerLabel.includes('-') ? h.answerLabel.split('-') : ['', markLabel(h)]; let g = groups.at(-1); if (!g || g.big !== big) groups.push(g = { big, name: GE.TYPES.get(Q.get(it.qid).type), rows: [] }); g.rows.push([i, small]); });
+  return head('採点', `${m.label ? esc(m.label) + '・' : ''}${m.set ? `プリント${LETTERS[m.set - 1]}・` : ''}${n}問。まちがえた番号を押してください。`) + `
+    ${m.lost ? `<p class="st-note st-mk-lost">今は使っていない問題が${m.lost}問あり、番号がずれている大問があるかもしれません。</p>` : ''}
+    ${m.from ? `<div class="st-seg st-sets" role="group" aria-label="採点するプリント">${Array.from({ length: m.from.sets }, (_, i) => `<button class="${i === m.set - 1 ? 'on' : ''}" data-st-mk-set="${i}" aria-pressed="${i === m.set - 1}">${LETTERS[i]}</button>`).join('')}</div>` : ''}
+    <div class="st-mk-sheet">${groups.map(g => `<section class="st-mk-group"><h2>${g.big ? `<b>${g.big}.</b> ${esc(g.name)}` : '番号'}</h2><div class="st-mk-nums">${g.rows.map(([i, l]) => `<button data-st-mk="${i}" aria-pressed="${m.wrong.has(i)}" aria-label="${esc(markLabel(heads[i]))} ${m.wrong.has(i) ? 'まちがい' : '正解'}" class="${m.wrong.has(i) ? 'bad' : ''}"><small>${esc(l)}</small><b aria-hidden="true">${m.wrong.has(i) ? '×' : '○'}</b></button>`).join('')}</div></section>`).join('')}</div>
+    <div class="st-mk-score" role="status"><b>${n - m.wrong.size}</b>／${n}問 正解${m.wrong.size ? '<button class="st-link" id="st-mk-clear">全部○に戻す</button>' : ''}</div>
+    ${markResult(m, heads)}<p class="st-mk-other"><button class="st-link" id="st-mk-close">別のプリントを採点する</button></p>`;
+}
+function markPlan(m) {   // 選んだつまずきと、1段の問題数（つまずきの数より少なくならないように）
+  const list = window.MARK.summary(m.items, m.wrong), on = list.filter(x => !m.off.has(x.tag)), sizes = STEP_COUNTS.filter(c => c >= on.length), per = m.per >= on.length && m.per ? m.per : sizes.find(c => c >= 5) || sizes[0] || STEP_COUNTS.at(-1);
+  return { list, on, sizes: sizes.slice(0, 4), per };
+}
+function markResult(m, heads) {
+  if (!m.wrong.size) return '<p class="st-note">まちがえた問題を選ぶと、ここに対策するつまずきが出ます。</p>';
+  const { list, on, sizes, per } = markPlan(m);
+  return `<section class="st-mk-result"><h2 class="st-mk-h2">対策するつまずき</h2><div class="st-mk-tags">${list.map(x => `<label><input type="checkbox" data-st-mk-tag="${x.tag}" ${m.off.has(x.tag) ? '' : 'checked'}><span>${esc(GE.tagName(x.tag))}</span><small>${x.n}問中 ${x.bad}問まちがい</small></label>`).join('')}</div>
+    <h2 class="st-mk-h2">問題数</h2><div class="st-seg st-mk-per" role="group" aria-label="問題数">${sizes.map(c => `<button class="${c === per ? 'on' : ''}" data-st-mk-per="${c}" aria-pressed="${c === per}">${c * 4}問</button>`).join('')}</div><p class="st-meta">選ぶ → 書きかえる → 書き入れる → 並べる の順に、${per}問ずつ出します。</p>
+    <button class="st-primary st-mk-go" id="st-mk-go" ${on.length ? '' : 'disabled'}>対策プリントを作る</button>
+    ${markLink() ? '<button class="st-plain st-mk-share" id="st-mk-share">この採点を別の端末で開く</button>' : ''}
+    <details class="st-mk-list"><summary>まちがえた問題を見る（${m.wrong.size}問）</summary><ul>${[...m.wrong].sort((a, b) => a - b).map(i => `<li><b>${esc(markLabel(heads[i]))}</b><span>${esc(markText(Q.get(m.items[i].qid)))}<small>${esc(GE.tagName(window.MARK.tagOf(m.items[i])))}</small></span></li>`).join('')}</ul></details></section>`;
+}
+function bindMark() {
+  const box = $('#st-main'), m = st.mk, keep = () => { if (m && location.hash.startsWith('#m=')) history.replaceState(null, '', markLink() || '#'); renderMain(); };
+  box.querySelectorAll('[data-st-mark]').forEach(b => b.onclick = () => markHistory(st.history[Number(b.dataset.stMark)]));
+  if (!m) return;
+  box.querySelectorAll('[data-st-mk]').forEach(b => b.onclick = () => {
+    const i = Number(b.dataset.stMk); if (m.wrong.has(i)) m.wrong.delete(i); else m.wrong.add(i);
+    if (!m.touched) m.off = new Set(window.MARK.summary(m.items, m.wrong).slice(LIMIT_TAGS).map(x => x.tag));
+    keep();
+  });
+  box.querySelectorAll('[data-st-mk-tag]').forEach(b => b.onchange = () => { m.touched = true; if (b.checked) m.off.delete(b.dataset.stMkTag); else m.off.add(b.dataset.stMkTag); renderMain(); });
+  box.querySelectorAll('[data-st-mk-per]').forEach(b => b.onclick = () => { m.per = Number(b.dataset.stMkPer); renderMain(); });
+  box.querySelectorAll('[data-st-mk-set]').forEach(b => b.onclick = () => { if (m.wrong.size && !window.confirm('入れた×を消して、別のプリントを採点しますか？')) return; markHistory(m.from.h, Number(b.dataset.stMkSet)); });
+  $('#st-mk-clear')?.addEventListener('click', () => { m.wrong.clear(); m.off.clear(); m.touched = false; keep(); });
+  $('#st-mk-close').onclick = () => { st.mk = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); renderMain(); };
+  $('#st-mk-go')?.addEventListener('click', makeFix);
+  $('#st-mk-share')?.addEventListener('click', shareMark);
+}
+async function shareMark() {   // 紙に出す端末（パソコンなど）で続きから開くためのリンク。中身は問題の番号と×の印だけ
+  const url = window.MARK.URL_BASE + markLink();
+  if (navigator.share && window.matchMedia('(hover: none)').matches) { try { await navigator.share({ title: '採点の結果', url }); } catch { /* 閉じただけ */ } return; }
+  try { await navigator.clipboard.writeText(url); GE.toast('リンクをコピーしました。別の端末のブラウザで開くと、続きからできます。'); } catch { window.prompt('このリンクを別の端末で開いてください', url); }
+}
+function makeFix() {   // まちがえたつまずきだけで、同じ文を段階で追うプリント。前のプリントの問題と、上の学年の問題は使わない
+  const m = st.mk, { on, per } = markPlan(m), qids = m.items.map(it => it.qid); if (!on.length) return;
+  st.view = 'stumble';
+  Object.assign(st, CFG_DEFAULT, { grade: 'all', stumbles: on.map(x => x.tag), types: ['choice_inline', 'fill_blank', 'rewrite', 'reorder'], order: 'stepSame', stepCount: per, query: '',
+    weights: { ...st.weights, ...Object.fromEntries(on.map(x => [x.tag, Math.min(3, x.bad)])) }, gradeMax: Math.max(...qids.map(id => Q.get(id).grade || 1)),
+    avoid: { label: '採点したプリント', families: new Set(qids.map(id => Q.get(id).family)), qids }, seed: String(Math.floor(Math.random() * 900000 + 100000)), printTitle: '', titleAuto: false, pane: 'paper' });
+  countCache.key = ''; if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  render(); rebuild(); root.querySelector('.st-center').scrollIntoView();
+}
+window.addEventListener('hashchange', markFromHash);
 
 // ---------- 問題のチェック（人が見て OK／要修正 とコメントを付ける。題材＝同じ英文から作った問題のまとまり）
 const RV_STATUS = { ok: 'OK', fix: '要修正', recheck: '再確認', '': '未チェック' };   // 再確認：英文を直したので、もう一度見る
@@ -982,7 +1075,6 @@ try {
   if (saved) { st.view = saved.view === 'unit' ? 'range' : saved.view; Object.assign(st.rv, saved.rv); refreshed = true; }
 } catch { /* 前の画面を覚えていなくても動く */ }
 getStamp().then(v => { stamp = v; });
-render();
-rebuild();
+if (!markFromHash()) { render(); rebuild(); }
 loadStores().then(() => { render(); if (isMake()) renderPreview(); });
 })();

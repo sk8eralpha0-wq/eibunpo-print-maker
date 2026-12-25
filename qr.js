@@ -1,8 +1,8 @@
-// 小さな QR コード作成（バイトモード・誤り訂正 M・型番 1〜10）。スマホで開く URL を表示するためだけに使う。
+// 小さな QR コード作成（バイトモード・誤り訂正 M・型番 1〜16）。スマホで開く URL を表示するためだけに使う。
 // 作り方は QR コードの規格（JIS X 0510）のとおり。外部のライブラリは使わない。
 window.makeQRSvg = (() => {
-const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];      // 誤り訂正 M：1ブロックの訂正語数
-const BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];             // 誤り訂正 M：ブロック数
+const ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28];      // 誤り訂正 M：1ブロックの訂正語数
+const BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10];             // 誤り訂正 M：ブロック数
 const rawModules = v => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return r; };
 const dataCodewords = v => Math.floor(rawModules(v) / 8) - ECC[v] * BLOCKS[v];
 const mul = (x, y) => { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; } return z; };
@@ -13,8 +13,8 @@ const bit = (x, i) => ((x >>> i) & 1) !== 0;
 return function makeQRSvg(text, px = 6) {
   const bytes = [...new TextEncoder().encode(text)];
   const ccBits = v => v <= 9 ? 8 : 16;   // 文字数を書くビット数（型番10からは16ビット）
-  let v = 1; while (v <= 10 && 4 + ccBits(v) + bytes.length * 8 > dataCodewords(v) * 8) v++;
-  if (v > 10) throw Error('QR コードに入りきりません');
+  let v = 1; while (v <= 16 && 4 + ccBits(v) + bytes.length * 8 > dataCodewords(v) * 8) v++;
+  if (v > 16) throw Error('QR コードに入りきりません');
   // データのビット列
   const bb = []; const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bb.push((val >>> i) & 1); };
   put(4, 4); put(bytes.length, ccBits(v)); bytes.forEach(b => put(b, 8));

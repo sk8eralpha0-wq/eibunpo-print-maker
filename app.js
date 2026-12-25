@@ -50,7 +50,7 @@ function wordGrade(q){
 const wordsOk=q=>!S.wordMax||wordGrade(q)<=S.wordMax;
 function stumbleBase(ignoreUnit=false){
  const mask=S.axes.reduce((m,a)=>m|AXIS_BIT[a],0);
- return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
+ return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.gradeMax&&q.grade>S.gradeMax)return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
 }
 function availablePool(){
  if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>tagsOf(q).some(t=>want.has(t)));}
@@ -310,10 +310,13 @@ const pageClass=()=>`${S.textSize==='large'?' t-large':''}${S.answerSpace==='wid
 // 2026-12-17：プリントの題名は先生が入れたもの（S.printTitle）だけ。空欄なら題名を書かない（単元名などは自動で入れない）
 const answerLabel=()=>S.answerDetail===false?'解答':S.answerDetail==='teacher'?'解答・解説（講師用）':'解答・解説';
 const setMark=()=>S.setLabel?`<b class="d-set">プリント${esc(S.setLabel)}</b> ／ `:'';   // 何種類かまとめて作るときの A・B・C（2026-12-24）
+// 採点用QR（2026-12-25、src/mark.js）：問題の1枚目の右上に付ける。先生がスマホで読み取って、まちがえた番号を入れる
+const markQR=()=>S.mark?window.MARK.qr(S.set,{layout:S.layout,order:S.order,set:S.setLabel?'ABCDE'.indexOf(S.setLabel)+1:0}):null;
 function paperHeader(name,answer=false,sheet=null){
  name=(name||'').trim();
- if(S.layout==='drill'){const n=sheet?sheet.count:S.set.length,multi=sheet&&sheet.total>1,band=answer||name;return `<header class="print-heading d-head">${band?`<div class="d-band">${answer?`<span class="d-band-label">${answerLabel()}</span>`:''}${name?`<span class="d-band-title">${esc(name)}</span>`:'<span class="d-band-title"></span>'}${multi?`<span class="d-band-sheet">${sheet.no}／${sheet.total}枚</span>`:''}</div>`:''}<p class="d-meta">${setMark()}${!band&&multi?`${sheet.no}／${sheet.total}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${sheet&&sheet.total>1?`${sheet.from}〜${sheet.to}問目（全${S.set.length}問）`:`${S.set.length}問`}</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span><span class="score-box">点数<b></b>／${n}</span></div>`}</header>`;}
- return `<header class="print-heading">${answer||name?`<h1>${answer?answerLabel()+(name?'　':''):''}${esc(name)}</h1>`:''}<p>${setMark()}テスト番号 ${esc(S.seed)} ／ ${S.set.length}問</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span></div>`}</header>`;}
+ const mk=answer||sheet&&sheet.no>1?null:markQR(),mkHead=mk?` has-mark" style="--mk:${mk.mm}mm`:'',mkMeta=mk?' ／ 採点用QR（先生用）→':'',mkBox=mk?`<div class="m-qr">${mk.svg}</div>`:'';
+ if(S.layout==='drill'){const n=sheet?sheet.count:S.set.length,multi=sheet&&sheet.total>1,band=answer||name;return `<header class="print-heading d-head${mkHead}">${band?`<div class="d-band">${answer?`<span class="d-band-label">${answerLabel()}</span>`:''}${name?`<span class="d-band-title">${esc(name)}</span>`:'<span class="d-band-title"></span>'}${multi?`<span class="d-band-sheet">${sheet.no}／${sheet.total}枚</span>`:''}</div>`:''}<p class="d-meta">${setMark()}${!band&&multi?`${sheet.no}／${sheet.total}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${sheet&&sheet.total>1?`${sheet.from}〜${sheet.to}問目（全${S.set.length}問）`:`${S.set.length}問`}${mkMeta}</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span><span class="score-box">点数<b></b>／${n}</span></div>`}${mkBox}</header>`;}
+ return `<header class="print-heading${mkHead}">${answer||name?`<h1>${answer?answerLabel()+(name?'　':''):''}${esc(name)}</h1>`:''}<p>${setMark()}テスト番号 ${esc(S.seed)} ／ ${S.set.length}問${mkMeta}</p>${answer?'':`<div class="name-line"><span>氏名 _________________________</span><span>日付 ___________________</span></div>`}${mkBox}</header>`;}
 // Keep necessary scenes, but omit teaching hints from worksheets and their preview.
 function paperContext(q){
  const context=q.context||'';
@@ -533,12 +536,13 @@ function planSheets(heads,name){
   const pg=root.querySelector('.d-page'),bd=pg.querySelector('.d-page-body'),items=[...bd.children].filter(e=>e.classList.contains('d-item'));
   if(items.length!==n)return fixed();
   const mm=root.getBoundingClientRect().width/w,top=e=>e.getBoundingClientRect().top/mm,bot=e=>e.getBoundingClientRect().bottom/mm;
-  const head=top(bd)-top(pg),room=avail-head-3,cont=9;   // 続きの大問見出し（つづき）の分をあける
+  const head=top(bd)-top(pg),cont=9;pg.querySelector('.print-heading').outerHTML=paperHeader(name,false,{no:2,total:9,from:1,to:n,count:n});const later=avail-(top(bd)-top(pg))-3,roomAt=from=>from||n<=30?later:avail-head-3;   // 30問までは、QRの分（約9mm）で紙が増えないように、1枚目をほんの少し縮めて入れる（fitSheets）
+    // 続きの大問見出し（つづき）の分をあける
   const blockTop=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);});
   if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used);if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
   const starts=[0];let from=0;
-  for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>room){starts.push(i);from=i;}}
-  return evenPages(starts,cut,n,(a,b)=>bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont),(a,b)=>b-a<=PER&&(b-a===1||bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont)<=room));
+  for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>roomAt(from)){starts.push(i);from=i;}}
+  return evenPages(starts,cut,n,(a,b)=>bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont),(a,b)=>b-a<=PER&&(b-a===1||bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont)<=roomAt(a)));
  }catch{return fixed();}
  finally{root.innerHTML=keepHtml;keepStyle===null?root.removeAttribute('style'):root.setAttribute('style',keepStyle);root.className=keepClass;}
 }
@@ -594,5 +598,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={drillLink,wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();

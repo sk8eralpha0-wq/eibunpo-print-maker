@@ -257,3 +257,10 @@
 #print-root .w-cols [lang=en]{font-family:Century,"Times New Roman",serif;font-size:11.5pt;line-height:1.235;overflow-wrap:anywhere}
 #print-root .w-cols small{font-size:9pt}
 #print-root .words-page.t-large li{font-size:12pt}#print-root .words-page.t-large [lang=en]{font-size:13.5pt}#print-root .words-page.t-large small{font-size:10.5pt}
+/* 2026-12-25：採点用QR（問題の1枚目の右上） */
+#print-root .print-heading.has-mark{position:relative;box-sizing:border-box;min-height:calc(var(--mk) + 1.5mm);padding-right:calc(var(--mk) + 2mm)!important}
+#print-root .print-heading.has-mark .m-qr{position:absolute;right:0;top:-1mm;width:var(--mk);height:var(--mk)}
+#print-root .print-heading.has-mark .m-qr svg{display:block;width:100%;height:100%}
+#print-root .print-heading.has-mark .name-line{gap:3mm}
+#print-root .print-heading.has-mark .name-line span:not(.score-box){flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+#print-root .print-heading.has-mark .score-box{flex:none;white-space:nowrap}
