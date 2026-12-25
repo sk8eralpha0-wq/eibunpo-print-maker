@@ -131,7 +131,7 @@ function makeTitle() {
 const fitting = () => st.fitOne && GE.S.layout === 'drill';
 function fitsOne(items) {
   if (!items.length) return true;
-  Object.assign(GE.S, { set: items, paper: st.paper, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim() });
+  Object.assign(GE.S, { set: items, paper: sheetPaper(), textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim() });
   return GE.oneSheet() >= GE.oneMin();
 }
 function buildFitted() {
@@ -517,7 +517,8 @@ function drawSettings() {
       <label class="st-title-field">題名<input id="st-print-title" type="text" maxlength="40" placeholder="空欄なら題名を入れません" value="${esc(st.printTitle)}"></label>
       ${ok && !st.printTitle.trim() ? `<button class="st-link st-title-suggest" id="st-title-suggest">「${esc(suggestTitle())}」を入れる</button>` : titleOld ? `<p class="st-title-old">範囲を変える前に入れた題名です。<button class="st-link st-title-suggest" id="st-title-suggest">「${esc(suggestTitle())}」に替える</button></p>` : ''}
       <label>内容<select id="st-output">${OUTPUTS.map(([v, l]) => `<option value="${v}" ${st.output === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option></select></label>
+      <label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option><option value="B4" ${st.paper === 'B4' ? 'selected' : ''}>B4（A4を2枚並べる）</option></select></label>
+      ${st.paper === 'B4' ? `<p class="st-meta">横向きのB4に、A4のプリントを左右に2枚ずつ並べます。解答は別の紙になります。</p>` : ''}
       <label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label>
       <label>枚数<select id="st-fit-one" ${GE.S.layout === 'drill' ? '' : 'disabled'}><option value="">おまかせ</option><option value="1" ${st.fitOne ? 'selected' : ''}>問題を1枚に収める</option></select></label>
       ${GE.S.layout === 'drill' ? '' : '<p class="st-meta">「1枚に収める」は、形が「ドリル」のときに使えます。</p>'}
@@ -531,7 +532,7 @@ function drawSettings() {
   <div class="st-set-foot">
     <p class="st-pages" id="st-pages" hidden></p>
     ${ok ? '' : `<p class="st-hint">${st.view === 'stumble' ? 'つまずき' : '単元'}を選ぶと印刷できます。</p>`}
-    ${st.pane === 'pick' ? `<button class="st-primary" id="st-check" ${n ? '' : 'disabled'}>プリントを確認する${n ? `（${n}問）` : ''}</button><button class="st-plain" id="st-print" ${n ? '' : 'disabled'}>確認せずに印刷する</button>` : `<button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>${st.output.startsWith('both') ? `<div class="st-split"><button class="st-plain" data-st-print-part="questions" ${n ? '' : 'disabled'}>問題だけ印刷</button><button class="st-plain" data-st-print-part="answers" ${n ? '' : 'disabled'}>解答だけ印刷</button></div>` : ''}${st.words && !st.output.startsWith('answers') ? `<button class="st-plain" data-st-print-part="words" ${n ? '' : 'disabled'}>単語リストだけ印刷</button>` : ''}`}
+    ${st.pane === 'pick' ? `<button class="st-primary" id="st-check" ${n ? '' : 'disabled'}>プリントを確認する${n ? `（${n}問）` : ''}</button><button class="st-plain" id="st-print" ${n ? '' : 'disabled'}>確認せずに印刷する</button>` : `<button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>${st.output.startsWith('both') ? `<div class="st-split"><button class="st-plain" data-st-print-part="questions" ${n ? '' : 'disabled'}>問題だけ印刷</button><button class="st-plain" data-st-print-part="answers" ${n ? '' : 'disabled'}>解答だけ印刷</button></div>` : ''}${st.words && !st.output.startsWith('answers') ? `<button class="st-plain" data-st-print-part="words" ${n ? '' : 'disabled'}>単語リストだけ印刷</button>` : ''}${st.paper === 'B4' && !window.B4.touch() ? `<button class="st-link" id="st-b4-pdf" ${n ? '' : 'disabled'}>B4のPDFにする</button>` : ''}`}
     ${st.api ? `<button class="st-link" id="st-save" ${ok ? '' : 'disabled'}>この条件を保存</button>` : ''}
   </div>`;
   p.querySelector('.st-set').scrollTop = top;
@@ -580,6 +581,7 @@ function bindSettings() {
   p.querySelectorAll('[data-st-weight]').forEach(b => b.onchange = () => { st.weights[b.dataset.stWeight] = Number(b.value); rebuild(); });
   let timer; $('#st-print-title').oninput = e => { st.printTitle = e.target.value; st.titleAuto = false; st.titleFor = selectionKey(); $('.st-title-old')?.remove(); clearTimeout(timer); timer = setTimeout(renderPaper, 250); };
   $('#st-print').onclick = () => printNow();
+  $('#st-b4-pdf')?.addEventListener('click', () => printNow('', true));
   p.querySelectorAll('[data-st-print-part]').forEach(b => b.onclick = () => printNow(b.dataset.stPrintPart));
   $('#st-check')?.addEventListener('click', () => setPane('paper'));
   $('#st-title-suggest')?.addEventListener('click', () => { st.printTitle = suggestTitle(); st.titleAuto = true; renderSettings(); renderPaper(); });
@@ -593,7 +595,7 @@ function bindSettings() {
 
 // ---------- center: the print as it will come out（印刷と同じ中身を、紙の大きさのまま縮小して見せる）
 function syncPrint() {
-  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), words: st.words, mark: st.mark, set: st.items, setTitle: st.title, paper: st.paper, output: st.output.replace(/_(plain|brief|teacher)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : st.output.endsWith('_teacher') ? 'teacher' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
+  Object.assign(GE.S, { setLabel: st.variants ? LETTERS[st.vi] : '', onePage: fitting(), words: st.words, mark: st.mark, set: st.items, setTitle: st.title, paper: sheetPaper(), output: st.output.replace(/_(plain|brief|teacher)$/, ''), answerDetail: st.output.endsWith('_plain') ? false : st.output.endsWith('_brief') ? 'brief' : st.output.endsWith('_teacher') ? 'teacher' : true, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim(), seed: st.seed });
   GE.setPrint(GE.printMarkup());
 }
 function preparePrint() {   // 印刷する中身。何種類かあるときは、問題を A・B・C の順に、そのあと解答を A・B・C の順に並べる
@@ -608,6 +610,7 @@ function preparePrint() {   // 印刷する中身。何種類かあるときは�
   root.replaceChildren(...q, ...a); root.classList.add('multi');
   [...root.children].forEach((sec, i) => sec.classList.toggle('set-start', i > 0));
 }
+const sheetPaper = () => st.paper === 'B5' ? 'B5' : 'A4';   // B4 は A4 を2枚並べるので、中身は A4 で作る
 let printCss = null;
 function framePrintCss() {   // 画面の CSS のうち、印刷用（@media print）の中身もそのまま効かせる
   if (printCss) return printCss;
@@ -647,7 +650,7 @@ function renderPaper() {
   $('#st-undo')?.addEventListener('click', () => { const last = st.undo.pop(); if (last) { st.items = last; renderPreview(); } });
   if (!n) { showPages(null); r.className = ''; unscale(r); r.innerHTML = '<p class="pv-empty">問題がありません。右の設定を変えてください。</p>'; return; }
   syncPrint();
-  r.className = `${$('#print-root').className} p-${st.paper}`;   // 印刷と同じ詰め方（compact-print）で見せる
+  r.className = `${$('#print-root').className} p-${sheetPaper()}`;   // 印刷と同じ詰め方（compact-print）で見せる
   r.innerHTML = $('#print-root').innerHTML;
   for (const pg of r.querySelectorAll('.d-page')) {   // 縮めるのは中身だけ。紙と余白は、印刷と同じ大きさで見せる
     const z = Number(pg.style.zoom) || 1; if (z === 1) continue;
@@ -687,7 +690,7 @@ function countPages(r) {
 }
 function showPages(c) {
   const name = st.output.endsWith('_plain') ? '解答' : '解答・解説', parts = c ? [c.q ? `問題${c.q}ページ` : '', c.w ? `単語${c.w}ページ` : '', c.a ? `${name}${c.a}ページ` : ''].filter(Boolean) : [];
-  const text = (c && st.variants ? `${st.variants.length}種類で、` : '') + parts.join('＋') + (parts.length > 1 ? `＝計${c.q + c.w + c.a}ページ` : '');
+  const text = (c && st.variants ? `${st.variants.length}種類で、` : '') + parts.join('＋') + (parts.length > 1 ? `＝計${c.q + c.w + c.a}ページ` : '') + (c && st.paper === 'B4' ? st.variants ? '（B4に2ページずつ）' : `（B4で${Math.ceil((c.q + c.w) / 2) + Math.ceil(c.a / 2)}枚）` : '');
   $('#st-paper-pages').textContent = c ? `・計${c.q + c.w + c.a}ページ` : '';   // 内わけは「印刷する」の上に出す
   const f = $('#st-pages'); if (f) { f.textContent = text; f.hidden = !text; }
 }
@@ -724,13 +727,22 @@ function replaceItem(i) {
 }
 
 // ---------- print
+// 印刷に出す。B4 のときは A4 を2枚ずつ並べる（b4.js）。スマホは紙の大きさの指定が効かないことがあるので、B4 の PDF を作って開く
+const toB4 = () => window.B4.spread($('#print-root'), framePrintCss(), { answersOnly: isMake() && st.output.startsWith('answers') });
+function send(b4, pdf, name) {
+  if (!b4) { window.print(); return; }
+  toB4(); if (pdf || window.B4.touch()) window.B4.open($('#print-root'), framePrintCss(), name.replace(/[\\/:*?"<>|]/g, '・')); else window.print();
+}
+const wantB4 = () => !root.hidden && (st.view === 'lesson' ? !!(st.lesson && lessonSet.b4) : isMake() && st.items.length > 0 && st.paper === 'B4');
+window.GRAMMAR_READY = () => { if (wantB4() && $('#print-root').children.length) toB4(); };   // ⌘P でも同じ並べ方にする（総合文法.app の印刷からも呼ぶ）
+window.addEventListener('beforeprint', window.GRAMMAR_READY);
 let lastKey = '', lastPart = '';   // 直前に印刷したプリントと、その分け方。同じプリントの全部・問題だけ・解答だけは、続けて印刷しても記録を1件にする
 const printKey = () => JSON.stringify([allItems().map(it => it.qid), st.seed]);
-function printNow(part = '') {   // part：questions（問題だけ。単語リストは付ける）・answers（解答だけ。解説の選び方はそのまま）・words（単語リストだけ）
+function printNow(part = '', pdf = false) {   // part：questions（問題だけ。単語リストは付ける）・answers（解答だけ。解説の選び方はそのまま）・words（単語リストだけ）
   if (!st.items.length) return;
   const keep = st.output, key = printKey(), again = lastKey === key && !!(part || lastPart);   // 「印刷する」を2回押したときは、これまでどおり2件
   if (part) st.output = part !== 'answers' ? 'questions' : keep.replace(/^both/, 'answers');
-  try { preparePrint(); if (part === 'words') $('#print-root').querySelectorAll(':scope>section:not(.words-page)').forEach(x => x.remove()); window.print(); } finally { st.output = keep; }
+  try { preparePrint(); if (part === 'words') $('#print-root').querySelectorAll(':scope>section:not(.words-page)').forEach(x => x.remove()); send(st.paper === 'B4', pdf, st.printTitle.trim() || st.title || '英文法プリント'); } finally { st.output = keep; }
   lastKey = key; lastPart = part;
   if (!again) saveHistory();
 }
@@ -739,14 +751,14 @@ window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && i
 let lessonSeeds = {}; try { lessonSeeds = JSON.parse(localStorage.getItem('grammar-lesson-seed')) || {}; } catch { /* 覚えていなければ1番 */ }   // 解答をあとから印刷しても合うように、単元ごとの冊子番号を覚える
 const lessonSeed = () => lessonSeeds[st.lesson] || 1;
 // 冊子の設定（練習量・単語・確認テスト・学習項目）も覚える。項目は単元ごと
-let lessonSet = { deep: false, level: 'base', vocab: 0, test: false, parts: {} }; try { const v = JSON.parse(localStorage.getItem('grammar-lesson-set')); if (v && typeof v === 'object') lessonSet = { ...lessonSet, ...v, parts: v.parts || {} }; } catch { /* 覚えていなければ基本 */ }
+let lessonSet = { b4: false, deep: false, level: 'base', vocab: 0, test: false, parts: {} }; try { const v = JSON.parse(localStorage.getItem('grammar-lesson-set')); if (v && typeof v === 'object') lessonSet = { ...lessonSet, ...v, parts: v.parts || {} }; } catch { /* 覚えていなければ基本 */ }
 const lessonOpt = () => window.LESSON.setting(st.lesson, { ...lessonSet, parts: lessonSet.parts[st.lesson] });
 function lessonChange(v) { Object.assign(lessonSet, v); try { localStorage.setItem('grammar-lesson-set', JSON.stringify(lessonSet)); } catch { /* 保存できないブラウザ */ } const at = document.activeElement, sel = at?.dataset && Object.entries(at.dataset).find(([k]) => k.startsWith('ls')); renderMain(); if (sel) $(`#ls-view [data-${sel[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${sel[1]}"]`)?.focus({ preventScroll: true }); }
 function lessonSettings() {
   const o = lessonOpt(), seg = (label, attr, list, cur) => `<div class="ls-set"><span>${label}</span><div class="st-seg" role="group" aria-label="${label}">${list.map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div></div>`;
-  const parts = window.LESSON.data[st.lesson].parts, depth = window.LESSON.deep.has(st.lesson) ? seg('くわしさ', 'data-ls-deep', [['', '標準'], ['1', '超基礎']], o.deep ? '1' : '') : '';
-  if (o.deep) return `<div class="ls-sets">${depth}<p class="st-note">前提の単語と語順から、1歩ずつ教えます。はじめて英語を習う生徒・学び直しの生徒向けです。</p></div>`;
-  return `<div class="ls-sets">${depth}${seg('練習量', 'data-ls-level', Object.entries(window.LESSON.levels).map(([k, v]) => [k, v.name]), o.level)}${seg('使う単語', 'data-ls-vocab', [[1, '小学校の語'], [2, '中1まで'], [0, '制限なし']], o.vocab)}
+  const parts = window.LESSON.data[st.lesson].parts, paper = seg('用紙', 'data-ls-b4', [['', 'A4'], ['1', 'B4（A4を2枚並べる）']], lessonSet.b4 ? '1' : ''), depth = window.LESSON.deep.has(st.lesson) ? seg('くわしさ', 'data-ls-deep', [['', '標準'], ['1', '超基礎']], o.deep ? '1' : '') : '';
+  if (o.deep) return `<div class="ls-sets">${depth}${paper}<p class="st-note">前提の単語と語順から、1歩ずつ教えます。はじめて英語を習う生徒・学び直しの生徒向けです。</p></div>`;
+  return `<div class="ls-sets">${depth}${paper}${seg('練習量', 'data-ls-level', Object.entries(window.LESSON.levels).map(([k, v]) => [k, v.name]), o.level)}${seg('使う単語', 'data-ls-vocab', [[1, '小学校の語'], [2, '中1まで'], [0, '制限なし']], o.vocab)}
     <div class="ls-set"><span>確認テスト</span><label class="ls-check"><input type="checkbox" data-ls-test="1" ${o.test ? 'checked' : ''}> 最後に2ページ付ける</label></div>
     <details class="ls-parts" ${lessonSet.open ? 'open' : ''}><summary>学習項目 <b>${o.parts.length === parts.length ? `${parts.length}つすべて` : `${parts.length}つのうち${o.parts.length}つ`}</b></summary>${parts.map((p, i) => `<label class="ls-check"><input type="checkbox" data-ls-part="${i}" ${o.parts.includes(i) ? 'checked' : ''} ${o.parts.length === 1 && o.parts.includes(i) ? 'disabled' : ''}> ${i + 1}　${esc(p.h)}</label>`).join('')}</details></div>`;
 }
@@ -754,9 +766,11 @@ function lessonMain() {
   const u = st.lesson && unitById(st.lesson);
   return head('単元の解説・基本練習', 'その単元をはじめて習う生徒のための冊子です。1つ教えるごとに練習が付き、最後に解答が付きます。') +
     `<div class="ls-box"><div class="ls-list">${gradeTabs(st.lessonGrade, 'data-ls-grade', false)}<div class="st-rows st-units">${D.units.filter(x => x.grade === st.lessonGrade && window.LESSON.has(x.id)).map(x => `<button class="st-row ls-row ${x.id === st.lesson ? 'on' : ''}" data-ls-unit="${x.id}" aria-pressed="${x.id === st.lesson}"><span class="st-row-no st-tile g-${x.grade}">${String(x.order).padStart(2, '0')}</span><span class="st-row-text">${esc(x.title)}<small>${window.LESSON.data[x.id].parts.length}つに分けて教えます${window.LESSON.deep.has(x.id) ? '・超基礎あり' : ''}</small></span></button>`).join('')}</div></div>
-    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button>${lessonOpt().deep ? '<button class="st-link" data-ls-print="guide">講師用の資料</button>' : '<button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button>'}<button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button>${lessonSet.test || lessonOpt().deep ? '<button class="st-link" data-ls-print="test">確認テストだけ</button>' : ''}</div>${lessonSettings()}<p class="st-note" id="ls-info" role="status"></p><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
+    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button>${lessonOpt().deep ? '<button class="st-link" data-ls-print="guide">講師用の資料</button>' : '<button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button>'}<button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button>${lessonSet.test || lessonOpt().deep ? '<button class="st-link" data-ls-print="test">確認テストだけ</button>' : ''}${lessonSet.b4 && !window.B4.touch() ? '<button class="st-link" id="ls-b4-pdf">B4のPDFにする</button>' : ''}</div>${lessonSettings()}<p class="st-note" id="ls-info" role="status"></p><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
 }
 function setLessonPrint(part) { const keep = GE.S.paper; GE.S.paper = 'A4'; const m = window.LESSON.markup(st.lesson, lessonSeed(), part, lessonOpt()); GE.setPrint(m.html); GE.S.paper = keep; return m; }
+function lessonOut(part, pdf) { setLessonPrint(part); send(!!lessonSet.b4, pdf, `${unitById(st.lesson).title}${LS_PART[part] || ''}`); }
+const LS_PART = { all: '_冊子', guide: '_講師用', teach: '_解説', drill: '_練習', answers: '_解答', test: '_確認テスト' };
 function drawLesson() {
   const f = $('#ls-frame'); if (!f) return;
   const m = setLessonPrint('all'), d = frameDoc(f), r = d.getElementById('print-root');   // 印刷の中身も入れておく（⌘P でも同じ冊子が出る）
@@ -770,7 +784,9 @@ function bindLesson() {
   const m = $('#st-main');
   m.querySelectorAll('[data-ls-grade]').forEach(b => b.onclick = () => { st.lessonGrade = Number(b.dataset.lsGrade); renderMain(); });
   m.querySelectorAll('[data-ls-unit]').forEach(b => b.onclick = () => { st.lesson = b.dataset.lsUnit; renderMain(); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); });
-  m.querySelectorAll('[data-ls-print]').forEach(b => b.onclick = () => { setLessonPrint(b.dataset.lsPrint); window.print(); });
+  m.querySelectorAll('[data-ls-print]').forEach(b => b.onclick = () => lessonOut(b.dataset.lsPrint));
+  m.querySelector('#ls-b4-pdf')?.addEventListener('click', () => lessonOut('all', true));
+  m.querySelectorAll('[data-ls-b4]').forEach(b => b.onclick = () => lessonChange({ b4: !!b.dataset.lsB4 }));
   m.querySelectorAll('[data-ls-deep]').forEach(b => b.onclick = () => lessonChange({ deep: !!b.dataset.lsDeep }));
   m.querySelectorAll('[data-ls-level]').forEach(b => b.onclick = () => lessonChange({ level: b.dataset.lsLevel }));
   m.querySelectorAll('[data-ls-vocab]').forEach(b => b.onclick = () => lessonChange({ vocab: Number(b.dataset.lsVocab) }));
