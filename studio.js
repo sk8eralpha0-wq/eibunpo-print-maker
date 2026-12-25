@@ -45,6 +45,7 @@ const st = {
   gradeMax: 0,                // 採点から作った対策プリント：この学年までの問題だけ（0なら全学年）
   scope: '',                  // つまずきから：出題する単元 ''（すべて）・'only:…'（採点したプリントと同じ単元）・'upto:…'（その単元まで）
   shared: { wordMax: 0, level: 'all' },   // 先生が選んだ単語のやさしさ・難易度。作り方を切りかえても同じにする（2026-12-26）
+  lesson: '', lessonGrade: 1,   // はじめて習う生徒向けの冊子：選んでいる単元と学年
   mk: null,                   // 採点中のプリント {items, layout, order, set, lost, label, wrong:Set, off:Set, per}
   words: false,               // 単語リストを別の紙に付ける
   textSize: 'normal', answerSpace: 'normal',   // 印刷の文字の大きさ・解答欄の広さ
@@ -228,6 +229,8 @@ function render() {
     <div class="st-brand"><span class="st-mark" aria-hidden="true"></span><div><b>総合文法</b><small>プリント作成</small></div></div>
     <div class="st-nav-label">プリントを作る</div>
     ${navButton('stumble', 'つまずきから')}${navButton('range', '単元・テスト範囲から')}
+    <div class="st-nav-label">はじめて習う</div>
+    ${navButton('lesson', '単元の解説・基本練習')}
     <div class="st-nav-label">採点</div>
     ${navButton('mark', '採点・対策プリント')}
     <div class="st-nav-label">記録</div>
@@ -289,6 +292,7 @@ function drawMain() {
   if (st.view === 'stumble') m.innerHTML = stumbleMain();
   else if (st.view === 'range') m.innerHTML = rangeMain();
   else if (st.view === 'presets') m.innerHTML = presetsMain();
+  else if (st.view === 'lesson') { m.innerHTML = lessonMain(); bindLesson(); return; }
   else if (st.view === 'mark') { m.innerHTML = markMain(); bindMark(); return; }
   else if (st.view === 'review') { m.innerHTML = reviewMain(); bindReview(); return; }
   else m.innerHTML = historyMain();
@@ -625,8 +629,8 @@ const FRAME_CSS = `html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html
 @media(hover:none){#print-root .pv-act{top:0}#print-root .pv-act button{min-height:34px;font-size:13px;padding:2px 10px}}
 #print-root .pv-act button:hover{background:#eff8cf}
 .pv-empty{font-family:"Hiragino Sans",sans-serif;color:#5c6776;text-align:center;padding:80px 20px}`;
-function frameDoc() {
-  const f = $('#st-frame'); if (!f) return null;
+function frameDoc(f = $('#st-frame')) {
+  if (!f) return null;
   const d = f.contentDocument;
   if (!d.getElementById('print-root')) { d.open(); d.write(`<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>${framePrintCss()}</style><style>${FRAME_CSS}</style></head><body><div id="print-root"></div></body></html>`); d.close(); }
   return d;
@@ -688,9 +692,9 @@ function showPages(c) {
 }
 // 縮めるときは transform を使う（2026-12-26）。zoom だと、Safari（iPhone・総合文法.app）は小さい文字を一定より縮めず、文字だけ大きく残って崩れる
 const unscale = r => { for (const k of ['transform', 'width', 'margin']) r.style[k] = ''; };
-function fitFrame() {   // 紙の幅が枠に収まるように縮める（大きくはしない）
-  const f = $('#st-frame'), r = f?.contentDocument?.getElementById('print-root'); if (!r || !r.firstElementChild) return;
-  const mm = 96 / 25.4, paperPx = (st.paper === 'B5' ? 182 : 210) * mm;
+function fitFrame(f = $('#st-frame'), paper = st.paper) {   // 紙の幅が枠に収まるように縮める（大きくはしない）
+  const r = f?.contentDocument?.getElementById('print-root'); if (!r || !r.firstElementChild) return;
+  const mm = 96 / 25.4, paperPx = (paper === 'B5' ? 182 : 210) * mm;
   const z = Math.min(1, (f.clientWidth - 36) / paperPx); unscale(r);
   if (z < 1) {   // 縮めた分だけ、右と下にあく場所を詰める
     r.style.width = `${paperPx}px`; const h = r.offsetHeight;
@@ -698,7 +702,7 @@ function fitFrame() {   // 紙の幅が枠に収まるように縮める（大�
   }
   r.style.setProperty('--act-zoom', (1 / z).toFixed(3));   // 紙を縮めても「差し替え」「外す」は押せる大きさのまま
 }
-window.addEventListener('resize', () => { if (st.pane === 'paper') fitFrame(); });
+window.addEventListener('resize', () => { if (st.pane === 'paper') fitFrame(); if (st.view === 'lesson') fitFrame($('#ls-frame'), 'A4'); });
 function removeItem(i) {
   st.undo.push(st.items.slice()); GE.S.excluded.add(Q.get(st.items[i].qid).family);
   st.items = st.items.filter((_, k) => k !== i); renderPreview();
@@ -730,6 +734,32 @@ function printNow(part = '') {   // part：questions（問題だけ。単語リ�
   if (!again) saveHistory();
 }
 window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
+// ---------- はじめて習う生徒向けの冊子（lesson.js）。1単元を選ぶと、解説・練習・解答の冊子ができる
+let lessonSeeds = {}; try { lessonSeeds = JSON.parse(localStorage.getItem('grammar-lesson-seed')) || {}; } catch { /* 覚えていなければ1番 */ }   // 解答をあとから印刷しても合うように、単元ごとの冊子番号を覚える
+const lessonSeed = () => lessonSeeds[st.lesson] || 1;
+function lessonMain() {
+  const u = st.lesson && unitById(st.lesson);
+  return head('単元の解説・基本練習', 'その単元をはじめて習う生徒のための冊子です。1つ教えるごとに練習が付き、最後に解答が付きます。') +
+    `<div class="ls-box"><div class="ls-list">${gradeTabs(st.lessonGrade, 'data-ls-grade', false)}<div class="st-rows st-units">${D.units.filter(x => x.grade === st.lessonGrade && window.LESSON.has(x.id)).map(x => `<button class="st-row ls-row ${x.id === st.lesson ? 'on' : ''}" data-ls-unit="${x.id}" aria-pressed="${x.id === st.lesson}"><span class="st-row-no st-tile g-${x.grade}">${String(x.order).padStart(2, '0')}</span><span class="st-row-text">${esc(x.title)}<small>${window.LESSON.data[x.id].parts.length}つに分けて教えます</small></span></button>`).join('')}</div></div>
+    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button><button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button><button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button><span class="st-note" id="ls-info"></span></div><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
+}
+function setLessonPrint(part) { const keep = GE.S.paper; GE.S.paper = 'A4'; const m = window.LESSON.markup(st.lesson, lessonSeed(), part); GE.setPrint(m.html); GE.S.paper = keep; return m; }
+function drawLesson() {
+  const f = $('#ls-frame'); if (!f) return;
+  const m = setLessonPrint('all'), d = frameDoc(f), r = d.getElementById('print-root');   // 印刷の中身も入れておく（⌘P でも同じ冊子が出る）
+  r.className = 'p-A4 ls-print'; r.innerHTML = m.html; if (d.scrollingElement) d.scrollingElement.scrollTop = 0;
+  const a = r.querySelector('.l-answers'), n = Math.max(1, Math.ceil((a.getBoundingClientRect().height / (96 / 25.4) - 28) / 262));
+  $('#ls-info').textContent = `A4・解説${m.pages.teach}ページ＋練習${m.pages.drill}ページ＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}`;
+  fitFrame(f, 'A4');
+}
+function bindLesson() {
+  const m = $('#st-main');
+  m.querySelectorAll('[data-ls-grade]').forEach(b => b.onclick = () => { st.lessonGrade = Number(b.dataset.lsGrade); renderMain(); });
+  m.querySelectorAll('[data-ls-unit]').forEach(b => b.onclick = () => { st.lesson = b.dataset.lsUnit; renderMain(); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); });
+  m.querySelectorAll('[data-ls-print]').forEach(b => b.onclick = () => { setLessonPrint(b.dataset.lsPrint); window.print(); });
+  $('#ls-shuffle')?.addEventListener('click', () => { lessonSeeds[st.lesson] = Math.floor(Math.random() * 900000 + 100000); try { localStorage.setItem('grammar-lesson-seed', JSON.stringify(lessonSeeds)); } catch { /* 保存できないブラウザ */ } renderMain(); });
+  drawLesson();
+}
 // ---------- saved conditions / history (this Mac only)
 const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax, scope: st.scope });
 function restore(s) {

@@ -1,0 +1,64 @@
+/* はじめて習う生徒向けの冊子（2026-12-26）。A4・白黒の印刷でも見分けられるように、太さ・枠・うすい灰色だけで組む */
+.l-page,.l-answers{font-family:"Hiragino Sans","Yu Gothic",sans-serif;color:#111;line-height:1.65;font-size:10.5pt;box-sizing:border-box}
+.l-page p,.l-answers p{margin:0;color:inherit;line-height:inherit}
+.l-page{position:relative;height:268mm;padding-bottom:7mm;break-after:page;page-break-after:always;overflow:hidden}
+.l-page footer{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;font-size:8pt;color:#555}
+.l-en,.l-page [lang=en],.l-answers [lang=en]{font-family:Arial,"Helvetica Neue",sans-serif}
+.l-h{display:flex;align-items:center;gap:3.5mm;border-bottom:.6mm solid #111;padding-bottom:2mm;margin-bottom:3mm}
+.l-h>span{flex:none;min-width:9mm;height:9mm;padding:0 2mm;box-sizing:border-box;border-radius:1.5mm;background:#111;color:#fff;font-weight:700;font-size:13pt;line-height:9mm;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l-h h2{margin:0;font-size:16pt;line-height:1.35}.l-hd h2{font-size:13pt}
+.l-t p{margin-bottom:1.4mm}
+.l-fig{border:.35mm solid #111;border-radius:2mm;padding:3mm 3mm 2.4mm;margin:2.5mm 0}
+.l-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:2mm 5mm}
+.l-tile{text-align:center;display:grid}
+.l-tile b{font-size:17pt;line-height:1.35;border-bottom:.5mm solid #111;padding:0 1.5mm}
+.l-tile span{font-size:9.5pt;padding-top:.6mm}
+.l-whole{text-align:center;font-weight:700;margin-top:1.4mm!important;font-size:11pt}
+.l-form{display:flex;flex-wrap:wrap;gap:1.5mm;align-items:center;justify-content:center;margin:2mm 0!important}
+.l-form span{border:.25mm solid #555;border-radius:1mm;padding:.3mm 2.5mm;font-weight:700;font-size:10pt}.l-form i{font-style:normal}
+.l-teach{font-size:11.2pt}.l-teach .l-ja,.l-teach .l-tb{font-size:10.5pt}.l-teach .l-q .l-en{font-size:12.5pt}
+.l-tb{border-collapse:collapse;margin:2.5mm auto;font-size:9.8pt;min-width:62%}
+.l-tb th,.l-tb td{border:.2mm solid #777;padding:.7mm 3mm;text-align:center}.l-tb th{background:#ececec;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l-exs{list-style:none;margin:2mm 0;padding:0}.l-exs li{display:flex;flex-wrap:wrap;gap:0 5mm;align-items:baseline;padding-left:4mm;position:relative}
+.l-exs li::before{content:"";position:absolute;left:0;top:2.6mm;width:1.6mm;height:1.6mm;background:#111;border-radius:50%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l-exs .l-en{font-size:12pt;font-weight:700}
+.l-warn,.l-point{display:flex;gap:3mm;padding:1.6mm 3mm;border-radius:1mm;margin:1.8mm 0!important}
+.l-warn{border:.25mm dashed #555;font-size:9.8pt}.l-point{background:#ececec;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l-warn>b,.l-point>b{flex:none}
+.l-ex{margin-top:3.2mm}.l-ex h3,.l-page h3{font-size:12pt;margin:0 0 .6mm}
+.l-page h3{border-left:1.6mm solid #111;padding-left:2mm;line-height:1.35}
+.l-how{font-size:9.5pt}
+.l-q{list-style:none;margin:1mm 0 0;padding:0}.l-q li{display:grid;grid-template-columns:8.5mm 1fr;padding:1mm 0}
+.l-n{font-family:Arial,sans-serif;font-size:10pt;line-height:1.75}
+.l-q .l-en{font-size:12pt}.l-ja{font-size:9.8pt}.l-big{font-size:11pt}
+.l-ch{white-space:normal;font-weight:700}
+.l-blank{display:inline-block;width:23mm;border-bottom:.35mm solid #111;height:5.4mm;vertical-align:baseline}
+.l-page .d-staff{height:8.6mm;margin:1.4mm 0 1mm}
+.l-page .d-staff i{border-top:.2mm solid #aaa}.l-page .d-staff i:nth-child(1),.l-page .d-staff i:nth-child(5){border-top-color:#666}.l-page .d-staff i:nth-child(2),.l-page .d-staff i:nth-child(3){border-top-style:dashed}.l-page .d-staff i:nth-child(4){border-top-color:#222}
+.l-drill .l-q li{padding:.4mm 0}.l-drill .d-staff{height:8.6mm;margin:.7mm 0 .5mm}.l-drill .l-ex{margin-top:2.2mm}.l-drill .l-q{margin-top:.3mm}.l-drill p{line-height:1.5}
+.l-sum .l-q li{padding:1mm 0}.l-sum .d-staff{height:9.6mm;margin-top:1mm}.l-sum .l-line{height:14mm}.l-sum .l-ja,.l-sum .l-en{font-size:12pt}.l-sum .l-hint,.l-sum .l-hint .l-en{font-size:10pt}
+.l-line{display:block;height:10mm;border-bottom:.3mm solid #444;margin-bottom:4.5mm}
+.l-hint{font-size:9pt;color:#333;display:flex;flex-wrap:wrap;gap:0 4mm}.l-hint .l-en{font-size:10pt}
+.l-top{text-align:center;border-bottom:.6mm solid #111;padding-bottom:4mm;margin-bottom:4mm}
+.l-top h1{font-size:22pt;line-height:1.35;margin:1.5mm 0}.l-lead{font-size:11.5pt;font-weight:700}
+.l-name{display:flex;justify-content:center;gap:3mm;margin-top:5mm!important}.l-name i{border-bottom:.3mm solid #111;width:48mm}
+.l-goals{list-style:none;margin:2mm 0 0;padding:0}.l-goals li{display:flex;gap:3mm;align-items:center;padding:1.1mm 0;border-bottom:.2mm solid #bbb}.l-goals span{flex:1}.l-goals i{width:5mm;height:5mm;border:.35mm solid #111;border-radius:.8mm}
+.l-tip{font-size:9pt;margin-bottom:4mm!important}
+.l-words{list-style:none;margin:2mm 0 0;padding:0;columns:3;column-gap:5mm}
+.l-words li{break-inside:avoid;display:flex;gap:2mm;justify-content:space-between;border-bottom:.15mm solid #ccc;padding:.45mm 0;font-size:9pt;line-height:1.45}.l-words .l-en{font-weight:700;font-size:9.8pt}.l-words span:last-child{text-align:right}
+.l-most{columns:4;column-gap:4mm}.l-page:has(.l-most) .l-goals li{padding:.4mm 0}.l-page:has(.l-most) .l-name{margin-top:2mm!important}.l-page:has(.l-most) .l-top h1{margin:0}.l-many li{padding:.15mm 0;font-size:8.3pt}.l-many .l-en{font-size:9pt}
+.l-answers{break-before:auto;font-size:9.8pt}
+.l-answers header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:.6mm solid #111;margin-bottom:2mm}.l-answers h2{margin:0;font-size:15pt}
+.l-answers h3{font-size:11.5pt;margin:3.5mm 0 1mm;background:#ececec;padding:.6mm 2.5mm;break-after:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.l-answers h4{font-size:9.8pt;margin:1.4mm 0 .3mm;break-after:avoid}
+.l-answers ol{list-style:none;margin:0;padding:0}.l-answers li{display:grid;grid-template-columns:8mm 1fr;break-inside:avoid;padding:.35mm 0;line-height:1.45}
+.l-answers em{font-style:normal;margin-left:4mm;color:#333}.l-answers small{display:block;font-size:8.3pt;color:#333}.l-answers .l-n{line-height:1.45}
+/* 画面 */
+.ls-box{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:20px;align-items:start}
+.ls-list .st-rows{margin-top:12px}
+.ls-view{position:sticky;top:0}
+.ls-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.ls-tools b{flex:1 1 100%;font-size:17px}
+.ls-tools .st-link{min-height:36px}
+#ls-frame{display:block;width:100%;height:calc(100vh - 190px);min-height:420px;border:1px solid var(--st-line);border-radius:var(--st-radius);background:#cdd6df}
+@media(max-width:900px){.ls-box{grid-template-columns:1fr}.ls-view{position:static}#ls-frame{height:75vh}}
