@@ -430,3 +430,8 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-mk-list small{display:block;color:var(--st-muted);font-size:13px}
 .st-mk-other{margin:20px 0 32px}
 .st-mk-sheet,.st-mk-score,.st-mk-result,.st-mk-how{max-width:760px}
+/* 穴埋めの空欄の語数・印刷するもの（2026-12-25） */
+.st-blanks{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px 7px 34px;border-bottom:1px solid var(--st-line);font-size:13px;color:var(--st-muted)}
+.st-blanks .st-seg button{padding:4px 11px;font-size:13px}
+.st-part{display:flex}
+.st-part button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap}

@@ -47,6 +47,8 @@ function wordGrade(q){
  let g=gradeMemo.get(q.id);if(g)return g;g=1;
  for(const w of [q.en,q.context,q.extra,...(q.answers||[]),...(q.choices||[])].join(' ').replace(/’/g,"'").match(/[A-Za-z]+(?:'[a-z]+)?/g)||[])g=Math.max(g,wordGrades[w.toLowerCase()]||1);
  gradeMemo.set(q.id,g);return g;}
+// 穴埋めの語数（2026-12-25）：S.blanks が1か2なら、空欄がその数の穴埋めだけを使う（短縮形は1語）。ほかの形式には関係しない
+const blanksOk=(q,n=S.blanks)=>!n||q.type!=='fill_blank'||blankWords(q).length===n;
 const wordsOk=q=>!S.wordMax||wordGrade(q)<=S.wordMax;
 function stumbleBase(ignoreUnit=false){
  const mask=S.axes.reduce((m,a)=>m|AXIS_BIT[a],0);
@@ -61,7 +63,7 @@ function availablePool(){
  if(S.grade==='forms') {const seen=new Set();p=p.filter(q=>{const k=q.category+'|'+q.en+'|'+(q.formLabel||'');if(seen.has(k))return false;seen.add(k);return true;});}
  return p;
 }
-function filteredPool(){const p=availablePool().filter(q=>(!S.avoidFamilies||!S.avoidFamilies.has(q.family))&&(!S.blockFamilies||!S.blockFamilies.has(q.family)));return S.grade==='forms'?p:p.filter(q=>S.types.includes(q.type));}
+function filteredPool(){const p=availablePool().filter(q=>(!S.avoidFamilies||!S.avoidFamilies.has(q.family))&&(!S.blockFamilies||!S.blockFamilies.has(q.family))&&blanksOk(q));return S.grade==='forms'?p:p.filter(q=>S.types.includes(q.type));}
 function scopeName(id){const u=D.units.find(u=>u.id===id);return u?`中${u.grade}・${u.title}`:MORPHS.find(m=>m[0]===id)?.[1]||id;}
 function requestedCount(){return S.custom&&S.grade!=='forms'?S.types.reduce((n,k)=>n+S.counts[k],0):S.count;}
 function allocation(scopes,total){
@@ -279,7 +281,7 @@ function applyGoal(goal){
  if(S.grade!=='forms')S.grammarGrade=S.grade;
  if(goal==='entrance'){S.grammarUnits=[...S.units];S.grammarTypes=[...S.types];}
  if(S.goal==='stumble'){S.types=S.stumbleSavedTypes||S.types;S.collection='all';}
- S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';S.wordMax=0;
+ S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';S.wordMax=0;S.blanks=0;
  if(goal==='stumble'){if(S.grade==='forms'||S.grade==='all')S.grade=S.grammarGrade||1;S.stumbleSavedTypes=[...S.types];S.stumbleSavedCollection=S.collection;S.types=D.types.filter(t=>t.id!=='word_form').map(t=>t.id);S.collection='all';S.quizMode='practice';S.order='format';S.count=10;return;}
  if(goal==='entrance'){S.grade='all';S.units=D.units.map(u=>u.id);S.types=['choice_inline','reorder_extra'];S.count=10;S.quizMode='test';S.order='format';return;}
  if(goal==='forms'){S.grade='forms';S.quizMode='practice';S.order='mixed';return;}
@@ -523,6 +525,10 @@ function evenPages(starts,cut,n,size,fits){
   out.push(...(best(a,k)?.at||own));}
  return out;
 }
+// 並べかえだけの紙は、10問が1枚に入るように、余白と行間を詰める（2026-12-25）。5線の高さは、紙に入るいちばん高いものにする（mm）
+const ROW_STAFF=[9.5,9,8.5,8,7.5,7],rowMin=()=>S.paper==='B5'?.74:.88,rowsTight=()=>S.textSize!=='large'&&S.answerSpace!=='wide';
+const isRow=i=>Q.get(S.set[i].qid).type.startsWith('reorder');
+const oneMin=()=>S.set.length<=PER_SHEET&&rowsTight()&&S.set.every((_,i)=>isRow(i))?rowMin():ONE_MIN;   // 「1枚に収める」の下限。並べかえだけの10問は、ふだんの詰め方と同じにする
 function planSheets(heads,name){
  const PER=perSheet(),n=S.set.length,cut=S.onePage?-1:S.set.findIndex(it=>it.check);   // 「確かめる」は新しい紙から始める（別に配って、点数を分けて見られるように）
  const run=(a,b)=>Array.from({length:Math.ceil((b-a)/PER)},(_,k)=>a+k*PER),fixed=()=>cut>0?[...run(0,cut),...run(cut,n)]:run(0,n).length?run(0,n):[0];
@@ -536,13 +542,16 @@ function planSheets(heads,name){
   const pg=root.querySelector('.d-page'),bd=pg.querySelector('.d-page-body'),items=[...bd.children].filter(e=>e.classList.contains('d-item'));
   if(items.length!==n)return fixed();
   const mm=root.getBoundingClientRect().width/w,top=e=>e.getBoundingClientRect().top/mm,bot=e=>e.getBoundingClientRect().bottom/mm;
-  const head=top(bd)-top(pg),cont=9;pg.querySelector('.print-heading').outerHTML=paperHeader(name,false,{no:2,total:9,from:1,to:n,count:n});const later=avail-(top(bd)-top(pg))-3,roomAt=from=>from||n<=30?later:avail-head-3;   // 30問までは、QRの分（約9mm）で紙が増えないように、1枚目をほんの少し縮めて入れる（fitSheets）
+  const head=top(bd)-top(pg),cont=9;pg.querySelector('.print-heading').outerHTML=paperHeader(name,false,{no:2,total:9,from:1,to:n,count:n});const contHead=top(bd)-top(pg),later=avail-contHead-3,roomAt=from=>from||n<=30?later:avail-head-3;   // 30問までは、QRの分（約9mm）で紙が増えないように、1枚目をほんの少し縮めて入れる（fitSheets）
     // 続きの大問見出し（つづき）の分をあける
-  const blockTop=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);});
-  if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used);if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
+  const measure=()=>{const y0=items.map(e=>{let t=e;while(t.previousElementSibling&&!t.previousElementSibling.classList.contains('d-item'))t=t.previousElementSibling;return top(t);}),y1=items.map(bot);return (a,b)=>y1[b-1]-y0[a];};
+  const big=a=>heads[a].head.includes('d-big')?0:cont,normal=measure(),rows=S.set.map((_,i)=>rowsTight()&&isRow(i)),allRows=(a,b)=>rows.slice(a,b).every(Boolean);
+  let tight=normal;if(rows.some(Boolean)){pg.classList.add('r-tight');pg.style.setProperty('--r-staff',ROW_STAFF.at(-1)+'mm');tight=measure();}
+  const used=(a,b)=>(allRows(a,b)?tight:normal)(a,b)+big(a),room=(a,b)=>allRows(a,b)?avail/rowMin()-(a?contHead:head)-1:roomAt(a);   // 並べかえだけの紙は、詰めたうえで、文字を rowMin まで縮めてよい
+  if(S.onePage){oneRatio=(avail-1)/(head+(allRows(0,n)?tight:normal)(0,n)-n*(allRows(0,n)?0:ONE_TIGHT));if(oneRatio>=oneMin())return [0];}   // 入りきらないときは、ふつうに分ける
   const starts=[0];let from=0;
-  for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>roomAt(from)){starts.push(i);from=i;}}
-  return evenPages(starts,cut,n,(a,b)=>bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont),(a,b)=>b-a<=PER&&(b-a===1||bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont)<=roomAt(a)));
+  for(let i=1;i<n;i++)if(i===cut||i-from>=PER||used(from,i+1)>room(from,i+1)){starts.push(i);from=i;}
+  return evenPages(starts,cut,n,used,(a,b)=>b-a<=PER&&(b-a===1||used(a,b)<=room(a,b)));
  }catch{return fixed();}
  finally{root.innerHTML=keepHtml;keepStyle===null?root.removeAttribute('style'):root.setAttribute('style',keepStyle);root.className=keepClass;}
 }
@@ -588,8 +597,10 @@ function fitSheets(){
  const keep=root.getAttribute('style');root.style.cssText=`display:block;position:absolute;left:-10000px;top:0;width:${w}mm;visibility:hidden`;
  const mm=root.getBoundingClientRect().width/w;
  for(const pg of pages){pg.style.zoom='';pg.style.removeProperty('--d-extra');
-  const need=pg.getBoundingClientRect().height/mm;
-  const cnt=pg.querySelectorAll('.d-item').length||1;
+  pg.classList.remove('r-tight');pg.style.removeProperty('--r-staff');
+  let need=pg.getBoundingClientRect().height/mm;
+  const its=[...pg.querySelectorAll('.d-item')],cnt=its.length||1;
+  if(need>avail&&rowsTight()&&its.length&&its.every(e=>/ qt-reorder/.test(e.className))){pg.classList.add('r-tight');for(const h of ROW_STAFF){pg.style.setProperty('--r-staff',h+'mm');need=pg.getBoundingClientRect().height/mm;if(need<=avail)break;}}
   if(need>avail&&S.onePage&&pages.length===1){pg.style.setProperty('--d-extra',Math.max(-ONE_TIGHT,(avail-need)/cnt).toFixed(2)+'mm');const again=pg.getBoundingClientRect().height/mm;if(again>avail)pg.style.zoom=(avail/again).toFixed(3);}
   else if(need>avail)pg.style.zoom=(avail/need).toFixed(3);
   else{const n=pg.querySelectorAll('.d-item').length||1;pg.style.setProperty('--d-extra',Math.min(9,(avail-need)/n).toFixed(1)+'mm');}}
@@ -598,5 +609,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,ONE_MIN,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,oneMin,blanksOk,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();

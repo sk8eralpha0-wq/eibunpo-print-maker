@@ -40,6 +40,7 @@ const st = {
   level: 'all',               // 難易度 all・basic（基本）・standard（標準）。作り方ごとに覚える
   weights: {},                // つまずきごとの出題の重み {つまずきID: 1|2|3}（2026-12-18）
   wordMax: 0,                 // 単語のやさしさ 0（すべて）・1（小学校の語）・2（中1まで）・3（中2まで）。作り方ごとに覚える
+  blanks: 0,                  // 穴埋めの語数 0（すべて）・1（1語）・2（2語）。作り方ごとに覚える（2026-12-25）
   mark: true,                 // 採点用QRを付ける（2026-12-25）
   gradeMax: 0,                // 採点から作った対策プリント：この学年までの問題だけ（0なら全学年）
   mk: null,                   // 採点中のプリント {items, layout, order, set, lost, label, wrong:Set, off:Set, per}
@@ -81,16 +82,16 @@ function applyToEngine() {
   const S = GE.S, mode = st.view;
   if (mode === 'stumble') {
     GE.applyGoal('stumble');
-    Object.assign(S, { stumbles: [...st.stumbles], stumbleGrade: st.grade, stumbleUnit: 'all', axes: [], level: st.level || 'all', wordMax: st.wordMax });
+    Object.assign(S, { stumbles: [...st.stumbles], stumbleGrade: st.grade, stumbleUnit: 'all', axes: [], level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
     for (const t of st.stumbles) S.weights[t] = st.weights[t] || 1;
   } else if (st.range.length === 1) {   // 1単元：単元練習
     GE.applyGoal('practice');
     const u = unitById(st.range[0]);
-    Object.assign(S, { units: [u.id], grade: u.grade, shape: 'all', point: 'all', level: st.level || 'all', wordMax: st.wordMax });
+    Object.assign(S, { units: [u.id], grade: u.grade, shape: 'all', point: 'all', level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
   } else {                               // 2単元以上：範囲のテスト（単元を同じ割合で混ぜる）
     GE.applyGoal('exam');
     const gs = new Set(st.range.map(id => unitById(id).grade));
-    Object.assign(S, { units: [...st.range], grade: gs.size === 1 ? [...gs][0] : 'all', level: st.level || 'all', wordMax: st.wordMax });
+    Object.assign(S, { units: [...st.range], grade: gs.size === 1 ? [...gs][0] : 'all', level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
     for (const id of st.range) S.weights[id] = 1;
   }
   S.types = [...typesFor(mode)]; S.gradeMax = mode === 'stumble' ? st.gradeMax : 0;
@@ -128,7 +129,7 @@ const fitting = () => st.fitOne && GE.S.layout === 'drill';
 function fitsOne(items) {
   if (!items.length) return true;
   Object.assign(GE.S, { set: items, paper: st.paper, textSize: st.textSize, answerSpace: st.answerSpace, printTitle: st.printTitle.trim() });
-  return GE.oneSheet() >= GE.ONE_MIN;
+  return GE.oneSheet() >= GE.oneMin();
 }
 function buildFitted() {
   const S = GE.S, step = isStepOrder(), full = { count: S.count, stepCount: S.stepCount, stepCheck: S.stepCheck, counts: { ...S.counts } }, max = step ? S.stepCount : S.custom ? customTotal() : S.count;
@@ -171,11 +172,11 @@ function rebuild() {
 let availCache = { key: '', by: null };
 function avail() {
   if (!hasSelection()) return null;
-  const avoid = avoidSet(), key = [selectionKey(), st.view === 'stumble' ? st.grade : '', avoid ? [...avoid].join() : '', [...(GE.S.blockFamilies || [])].join()].join('|');
+  const avoid = avoidSet(), key = [st.blanks, selectionKey(), st.view === 'stumble' ? st.grade : '', avoid ? [...avoid].join() : '', [...(GE.S.blockFamilies || [])].join()].join('|');
   if (availCache.key === key) return availCache.by;
   const by = {};   // 形式 → 単語のやさしさ → 難易度 → 題材
   for (const q of D.questions) {
-    if (q.section === 'entrance' || !inSelection(q) || (st.view === 'range' && q.beyond) || avoid?.has(q.family) || GE.S.blockFamilies?.has(q.family)) continue;
+    if (q.section === 'entrance' || !inSelection(q) || (st.view === 'range' && q.beyond) || !GE.blanksOk(q, st.blanks) || avoid?.has(q.family) || GE.S.blockFamilies?.has(q.family)) continue;
     const t = by[q.type] ||= [0, 1, 2, 3].map(() => ({ all: new Set(), basic: new Set(), standard: new Set() })), g = GE.wordGrade(q);
     for (const v of [0, 1, 2, 3]) if (!v || g <= v) { t[v].all.add(q.family); t[v][q.level]?.add(q.family); }
   }
@@ -184,15 +185,21 @@ function avail() {
 const availType = (t, level = st.level || 'all', words = st.wordMax) => { const a = avail(); return a ? a[t]?.[words][level]?.size || 0 : null; };
 const availLevel = v => { const a = avail(); return a ? typesFor(st.view).some(t => a[t]?.[st.wordMax][v]?.size) : true; };
 const availWords = v => { const a = avail(); return a ? new Set(typesFor(st.view).flatMap(t => [...(a[t]?.[v][st.level || 'all'] || [])])).size : null; };   // 今の形式・難易度で使える英文の数
+function availBlanks(n) {   // 今の範囲・難易度・単語で使える、空欄が n 語の穴埋めの数
+  if (!hasSelection()) return null;
+  const avoid = avoidSet(), level = st.level || 'all', out = new Set();
+  for (const q of D.questions) if (q.type === 'fill_blank' && q.section !== 'entrance' && GE.blanksOk(q, n) && inSelection(q) && !(st.view === 'range' && q.beyond) && !avoid?.has(q.family) && !GE.S.blockFamilies?.has(q.family) && (level === 'all' || q.level === level) && (!st.wordMax || GE.wordGrade(q) <= st.wordMax)) out.add(q.family);
+  return out.size;
+}
 let countCache = { key: '', tag: new Map(), unitTag: new Map(), other: new Map(), otherUnit: new Set() };
 function counts() {
-  const level = st.level || 'all', key = [st.grade, typesFor('stumble').join(), collectionFor('stumble'), level, st.wordMax].join('|');
+  const level = st.level || 'all', key = [st.grade, typesFor('stumble').join(), collectionFor('stumble'), level, st.wordMax, st.blanks].join('|');
   if (countCache.key === key) return countCache;
   const tag = new Map(), unitTag = new Map(), other = new Map(), otherUnit = new Set(), types = new Set(typesFor('stumble')), col = collectionFor('stumble');
   for (const q of D.questions) {
     if (q.section === 'entrance') continue;
     const inGrade = st.grade === 'all' || q.grade === st.grade;
-    if (!inGrade || !types.has(q.type) || (level !== 'all' && q.level !== level) || (st.wordMax && GE.wordGrade(q) > st.wordMax)) {   // 今の条件では出ない問題：どうすれば出せるかを覚えておく
+    if (!inGrade || !types.has(q.type) || (level !== 'all' && q.level !== level) || !GE.blanksOk(q, st.blanks) || (st.wordMax && GE.wordGrade(q) > st.wordMax)) {   // 今の条件では出ない問題：どうすれば出せるかを覚えておく
       for (const t of GE.tagsOf(q)) { if (!other.has(t)) other.set(t, new Set()); other.get(t).add(inGrade ? 'form' : q.grade); if (inGrade) otherUnit.add(q.unit + '|' + t); }
       continue;
     }
@@ -253,8 +260,8 @@ function switchView(v) {
   root.querySelector('#st-main').scrollTop = 0;
 }
 
-const CFG_KEYS = ['count', 'types', 'typeCounts', 'order', 'level', 'wordMax', 'stepCount', 'stepCheck', 'avoidRecent', 'sets', 'gradeMax'];
-const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', wordMax: 0, stepCount: 10, stepCheck: 0, avoidRecent: 0, sets: 1, gradeMax: 0 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal', fitOne: false, words: false, mark: true };
+const CFG_KEYS = ['count', 'types', 'typeCounts', 'order', 'level', 'wordMax', 'blanks', 'stepCount', 'stepCheck', 'avoidRecent', 'sets', 'gradeMax'];
+const CFG_DEFAULT = { count: 20, types: null, typeCounts: null, order: null, level: 'all', wordMax: 0, blanks: 0, stepCount: 10, stepCheck: 0, avoidRecent: 0, sets: 1, gradeMax: 0 }, PRINT_DEFAULT = { paper: 'A4', output: 'both', textSize: 'normal', answerSpace: 'normal', fitOne: false, words: false, mark: true };
 function saveModeCfg() { if (isMake()) st.modeCfg[st.view] = Object.fromEntries(CFG_KEYS.map(k => [k, st[k] && typeof st[k] === 'object' ? (Array.isArray(st[k]) ? [...st[k]] : { ...st[k] }) : st[k]])); }
 function loadModeCfg() {   // 作り方ごとに問題数・形式・出題順を覚える（つまずきで決めた形式が、単元の画面に移らない）
   if (!isMake()) return;
@@ -369,7 +376,10 @@ function bindList() {
 function toggle(a, v) { const i = a.indexOf(v); if (i < 0) a.push(v); else a.splice(i, 1); }
 
 // ---------- right column: settings for the print（2026-12-18：設定はここに1か所にまとめる）
-const OUTPUTS = [['both', '問題と解答・解説'], ['both_brief', '問題と解答・簡単な解説（生徒用）'], ['both_teacher', '問題と解答・講師用の解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題だけ'], ['answers', '解答・解説だけ'], ['answers_teacher', '解答・講師用の解説だけ'], ['answers_plain', '解答だけ（解説なし）']];
+const OUTPUTS = [['both', '問題と解答・解説'], ['both_brief', '問題と解答・簡単な解説（生徒用）'], ['both_teacher', '問題と解答・講師用の解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題のみ'], ['answers_plain', '解答のみ（解説なし）'], ['answers', '解答・解説のみ'], ['answers_teacher', '解答・講師用の解説のみ']];
+const PARTS = [['both', '問題と解答'], ['questions', '問題のみ'], ['answers', '解答のみ']];   // 印刷するもの。解説の付け方は「印刷の詳細」の「内容」で選ぶ（2026-12-25）
+const partOf = () => st.output.split('_')[0];
+const BLANKS = [[0, 'すべて'], [1, '1語'], [2, '2語']];
 const LEVELS = [['all', 'すべて'], ['basic', '基本'], ['standard', '標準（やや難）']];
 const WORD_MAX = [[0, 'すべて'], [1, '小学校'], [2, '中1まで'], [3, '中2まで']];
 const WORD_NOTE = { 1: '小学校くらいの単語の英文だけを使います。', 2: '中1くらいまでの単語の英文だけを使います。', 3: '中2くらいまでの単語の英文だけを使います。' };
@@ -450,7 +460,7 @@ function drawSettings() {
     const on = types.includes(t.id), want = typeCount(t.id), got = plan?.got?.[t.id];
     const have = availType(t.id), none = have === 0;
     const short = on && custom && ok && !st.fixed && got !== undefined && got < want;
-    return `<div class="st-type ${on ? 'on' : ''} ${short ? 'short' : ''} ${none ? 'none' : ''}"><label><input type="checkbox" data-st-type="${t.id}" ${on ? 'checked' : ''} ${none && !on ? 'disabled' : ''}> ${esc(t.label)}</label>${none ? `<small class="st-type-none">${st.wordMax && availType(t.id, undefined, 0) ? 'この単語ではなし' : st.level !== 'all' && availType(t.id, 'all') ? 'この難易度にはなし' : 'この範囲にはなし'}</small>` : `<button class="st-only" data-st-only="${t.id}" title="${esc(t.label)}だけにする">だけ</button>`}${on && custom ? `<span class="st-type-n"><input type="number" min="0" max="50" inputmode="numeric" data-st-tcount="${t.id}" value="${want}" aria-label="${esc(t.label)}の問題数">問${short ? `<small>（${got}問まで）</small>` : ''}</span>` : ''}</div>`;
+    return `<div class="st-type ${on ? 'on' : ''} ${short ? 'short' : ''} ${none ? 'none' : ''}"><label><input type="checkbox" data-st-type="${t.id}" ${on ? 'checked' : ''} ${none && !on ? 'disabled' : ''}> ${esc(t.label)}</label>${none ? `<small class="st-type-none">${t.id === 'fill_blank' && st.blanks ? 'この語数にはなし' : st.wordMax && availType(t.id, undefined, 0) ? 'この単語ではなし' : st.level !== 'all' && availType(t.id, 'all') ? 'この難易度にはなし' : 'この範囲にはなし'}</small>` : `<button class="st-only" data-st-only="${t.id}" title="${esc(t.label)}だけにする">だけ</button>`}${on && custom ? `<span class="st-type-n"><input type="number" min="0" max="50" inputmode="numeric" data-st-tcount="${t.id}" value="${want}" aria-label="${esc(t.label)}の問題数">問${short ? `<small>（${got}問まで）</small>` : ''}</span>` : ''}</div>${on && t.id === 'fill_blank' ? `<div class="st-blanks"><span>空欄の語数</span><div class="st-seg" role="group" aria-label="穴埋めの空欄の語数">${BLANKS.map(([v, l]) => `<button class="${st.blanks === v ? 'on' : ''}" data-st-blanks="${v}" aria-pressed="${st.blanks === v}" ${v && st.blanks !== v && availBlanks(v) === 0 ? 'disabled title="この範囲・難易度・単語には、この語数の穴埋めがありません"' : ''}>${l}</button>`).join('')}</div></div>` : ''}`;
   }).join('');
   const notes = [];
   if (ok && plan?.issue) notes.push(`<p class="st-warn">${esc(plan.issue)}</p>`);
@@ -458,6 +468,7 @@ function drawSettings() {
   if (ok && plan && st.avoidRecent && recentPrints().length && !st.fixed && (plan.issue || n < plan.requested)) notes.push('<p class="st-meta">前に出した問題を除いているため、足りないことがあります。<button class="st-link" id="st-avoid-recent-off">除くのをやめる</button></p>');
   if (false) notes.push(`<p class="st-meta">${st.stumbles.map(t => `${esc(GE.tagName(t))} ${plan.perTag[t] ?? 0}問`).join('　')}</p>`);
   if (ok && plan && st.wordMax && !st.fixed && (plan.issue || n < plan.requested)) notes.push('<p class="st-meta">単語をしぼっているため、足りないことがあります。<button class="st-link" id="st-word-all">単語を「すべて」にする</button></p>');
+  if (ok && plan && st.blanks && types.includes('fill_blank') && !st.fixed && (plan.issue || n < plan.requested)) notes.push('<p class="st-meta">穴埋めの語数をしぼっているため、足りないことがあります。<button class="st-link" id="st-blanks-all">語数を「すべて」にする</button></p>');
   if (ok && plan && st.level && st.level !== 'all' && !st.fixed && (plan.issue || n < plan.requested)) notes.push(`<p class="st-meta">${st.level === 'standard' ? 'この範囲には「標準（やや難）」の問題が少なめです。' : 'この範囲には「基本」の問題が少なめです。'}<button class="st-link" id="st-level-all">難易度を「すべて」にする</button></p>`);
   if (ok && n && plan?.fit?.cut && plan.fit.ok) notes.push(`<p class="st-meta st-fit-note">1枚に収まるように、${n}問に減らしました（設定は${stepOn ? `${plan.steps}段×${st.stepCount}問${st.stepCheck ? `＋${st.stepCheck}問` : ''}` : `${custom ? customTotal() : st.count}問`}）。</p>`);
   if (ok && n && st.setsShort && !st.fixed) notes.push(`<p class="st-warn st-sets-note">重ならない問題が足りないので、${st.variants ? `${st.variants.length}種類` : '1種類だけ'}にしました（設定は${st.sets}種類）。</p>`);
@@ -468,7 +479,7 @@ function drawSettings() {
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
   const typeNames = types.map(id => D.types.find(t => t.id === id)?.label), prints = recentPrints();
-  const sum = { detail: `${typeNames.length > 1 ? `${typeNames.length}形式` : typeNames[0] || '形式なし'}・${stepOn ? 'ステップアップ' : order === 'mixed' ? '混ぜる' : '形式ごと'}${st.sets > 1 ? `・${st.sets}種類` : ''}${st.avoidRecent ? '・前の問題を除く' : ''}`,
+  const sum = { detail: `${typeNames.length > 1 ? `${typeNames.length}形式` : typeNames[0] || '形式なし'}${st.blanks && types.includes('fill_blank') ? `・穴埋め${st.blanks}語` : ''}・${stepOn ? 'ステップアップ' : order === 'mixed' ? '混ぜる' : '形式ごと'}${st.sets > 1 ? `・${st.sets}種類` : ''}${st.avoidRecent ? '・前の問題を除く' : ''}`,
     print: `${st.paper}・${OUTPUTS.find(o => o[0] === st.output)[1]}${fitting() ? '・1枚に収める' : ''}${st.printTitle.trim() ? '・題名あり' : ''}` };
   const titleOld = ok && !!st.printTitle.trim() && !st.titleAuto && st.titleFor !== selectionKey() && st.printTitle.trim() !== suggestTitle();
   const need = { detail: custom || !types.length, print: titleOld };   // 直すところが中にあるときは、たたんだままにしない
@@ -483,6 +494,7 @@ function drawSettings() {
     <section class="st-set-sec"><h3>難易度</h3><div class="st-seg st-level" role="group" aria-label="難易度">${LEVELS.map(([v, l]) => `<button class="${(st.level || 'all') === v ? 'on' : ''}" data-st-level="${v}" aria-pressed="${(st.level || 'all') === v}" ${v !== 'all' && st.level !== v && !availLevel(v) ? 'disabled title="この範囲・形式には、この難易度の問題がありません"' : ''}>${l}</button>`).join('')}</div>${ok && LEVELS.some(([v]) => !availLevel(v)) ? `<p class="st-meta st-level-none">${LEVELS.filter(([v]) => !availLevel(v)).map(([, l]) => `「${l}」`).join('')}の問題は、この範囲・形式にはありません。</p>` : ''}</section>
     <section class="st-set-sec"><h3>単語のやさしさ</h3><div class="st-seg st-level st-word-max" role="group" aria-label="単語のやさしさ">${WORD_MAX.map(([v, l]) => `<button class="${st.wordMax === v ? 'on' : ''}" data-st-word-max="${v}" aria-pressed="${st.wordMax === v}" ${v && st.wordMax !== v && availWords(v) === 0 ? 'disabled title="この範囲・形式・難易度には、この単語だけの問題がありません"' : ''}>${l}</button>`).join('')}</div>${st.wordMax ? `<p class="st-meta">${WORD_NOTE[st.wordMax]}${ok ? `使える英文は${availWords(st.wordMax)}文（すべてなら${availWords(0)}文）。` : ''}</p><details class="st-basis"><summary>学年の分け方</summary><ul><li>英単語テストの単語帳（3420語）の学年を使っています。難しさの目安で、教科書や学習指導要領の配当とは同じではありません。</li><li><span lang="en">went</span> や <span lang="en">books</span> は、もとの <span lang="en">go</span>・<span lang="en">book</span> の学年で数えます。</li><li>単語帳にない語は、いちばん難しい語とみなし、しぼったときは出しません。</li><li><span lang="en">because</span>・<span lang="en">than</span> など文法といっしょに習う語と、人や場所の名前は、どの学年でも出ます。</li></ul></details>` : ''}</section>
     <section class="st-set-sec"><h3>単語リスト</h3><div class="st-seg st-words" role="group" aria-label="単語リスト">${[[false, '付けない'], [true, '別の紙に付ける']].map(([v, l]) => `<button class="${st.words === v ? 'on' : ''}" data-st-words="${v ? 1 : ''}" aria-pressed="${st.words === v}">${l}</button>`).join('')}</div>${st.words ? `<p class="st-meta">${st.output.startsWith('answers') ? '内容が解答だけのときは付きません。' : 'このプリントに出る単語の意味を、問題のあとの紙にまとめます。答えになる語は、答えが分からないように載せません。'}</p>` : ''}</section>
+    <section class="st-set-sec"><h3>印刷するもの</h3><div class="st-seg st-part" role="group" aria-label="印刷するもの">${PARTS.map(([v, l]) => `<button class="${partOf() === v ? 'on' : ''}" data-st-part="${v}" aria-pressed="${partOf() === v}">${l}</button>`).join('')}</div>${partOf() === 'answers' ? `<p class="st-meta">${st.output === 'answers_plain' ? '答えだけを印刷します。解説を付けるときは、下の「印刷の詳細」の「内容」で選べます。' : '解答に解説を付けて印刷します。答えだけにするときは、「解答のみ」をもう一度押してください。'}</p>` : ''}</section>
     ${group('detail', '出題の詳細', `
     <section class="st-set-sec"><h3>問題形式${custom ? `<span class="st-type-total">計${customTotal()}問</span>` : ''}<span class="st-type-all"><button class="st-link" id="st-types-all">すべて</button><button class="st-link" id="st-types-none">すべて外す</button></span></h3><div class="st-types">${typeRows}</div></section>
     ${ok && st.view === 'stumble' && st.stumbles.length > 1 ? `<section class="st-set-sec"><h3>つまずきごとの割合</h3><div class="st-weights">${st.stumbles.map(t => `<div class="st-weight"><span title="${esc(GE.tagName(t))}">${esc(GE.tagName(t))}</span><select data-st-weight="${t}" aria-label="${esc(GE.tagName(t))}の割合">${WEIGHTS.map(([v, l]) => `<option value="${v}" ${(st.weights[t] || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><b>${plan?.perTag?.[t] ?? 0}問</b></div>`).join('')}</div></section>` : ''}
@@ -525,6 +537,7 @@ function bindSettings() {
   $('#st-avoid-recent')?.addEventListener('change', e => { st.avoidRecent = Number(e.target.value); rebuild(); });
   $('#st-avoid-recent-off')?.addEventListener('click', () => { st.avoidRecent = 0; rebuild(); });
   $('#st-word-all')?.addEventListener('click', () => { st.wordMax = 0; if (st.view === 'stumble') renderMain(); rebuild(); });
+  $('#st-blanks-all')?.addEventListener('click', () => { st.blanks = 0; if (st.view === 'stumble') renderMain(); rebuild(); });
   $('#st-level-all')?.addEventListener('click', () => { st.level = 'all'; if (st.view === 'stumble') renderMain(); rebuild(); });
   $('#st-reset')?.addEventListener('click', resetSettings);
   $('#st-reset-undo')?.addEventListener('click', () => applyCfg(st.resetUndo.before));
@@ -539,6 +552,8 @@ function bindSettings() {
   $('#st-fit-one').onchange = e => { const was = fitting(); st.fitOne = !!e.target.value; refit(was); };
   $('#st-paper').onchange = e => { st.paper = e.target.value; refit(); };
   p.querySelectorAll('[data-st-words]').forEach(b => b.onclick = () => { st.words = !!b.dataset.stWords; look(); });
+  p.querySelectorAll('[data-st-part]').forEach(b => b.onclick = () => { const v = b.dataset.stPart; if (v === 'answers') st.output = 'answers_plain'; else if (partOf() !== v) st.output = v; look(); });
+  p.querySelectorAll('[data-st-blanks]').forEach(b => b.onclick = () => { st.blanks = Number(b.dataset.stBlanks); countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); });
   $('#st-output').onchange = e => { st.output = e.target.value; look(); };
   $('#st-mark-qr').onchange = e => { st.mark = !!e.target.value; refit(); };
   $('#st-text-size').onchange = e => { st.textSize = e.target.value; refit(); };
@@ -697,14 +712,14 @@ function printNow(part = '') {   // part：questions（問題だけ。単語リ�
 }
 window.addEventListener('afterprint', () => setTimeout(() => { if (lastPart && isMake() && st.items.length && !root.hidden) preparePrint(); }, 0));   // 片方だけの印刷のあと、印刷の中身を今の設定に戻す
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax });
 function restore(s) {
   if (s.view === 'unit') s = { ...s, view: 'range', range: s.unit ? [s.unit] : [], rangeGrade: unitById(s.unit)?.grade || 1 };   // 以前の「単元から」で保存した条件
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
   st.typeCounts = s.typeCounts ? { ...s.typeCounts } : null;
   st.printTitle = s.printTitle || '';
   // 2026-12-23 から保存している設定。それより前の記録にはないので、既定に戻す（前に開いていたプリントの設定を引きつがない）
-  st.stepCount = s.stepCount || 10; st.stepCheck = s.stepCheck || 0; st.avoidRecent = s.avoidRecent || 0; st.sets = s.sets || 1; st.level = s.level || 'all'; st.wordMax = s.wordMax || 0; st.weights = { ...(s.weights || {}) };
+  st.stepCount = s.stepCount || 10; st.stepCheck = s.stepCheck || 0; st.avoidRecent = s.avoidRecent || 0; st.sets = s.sets || 1; st.level = s.level || 'all'; st.wordMax = s.wordMax || 0; st.blanks = s.blanks || 0; st.weights = { ...(s.weights || {}) };
   for (const k of ['textSize', 'answerSpace', 'output', 'paper']) if (s[k]) st[k] = s[k];
   st.fitOne = !!s.fitOne; st.words = !!s.words; st.mark = s.mark !== false; st.gradeMax = s.gradeMax || 0;
   st.titleAuto = !!st.printTitle && (s.titleAuto ?? (isMake() && hasSelection() && st.printTitle === suggestTitle())); st.titleFor = selectionKey();
