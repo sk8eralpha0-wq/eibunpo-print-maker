@@ -396,3 +396,5 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 .st-card h2{font-weight:700}
 @media(max-width:720px){.st-nav{border-bottom:0}.st-head h1{font-size:23px}.st-group .st-tile{min-width:48px}}
 .st-set-head{min-height:32px;align-items:center}.st-set-head span{line-height:1.2}
+
+.st-basis{margin:4px 0 0;font-size:13px;color:var(--st-muted)}.st-basis summary{cursor:pointer;color:var(--st-accent)}.st-basis ul{margin:6px 0 0;padding-left:1.3em}.st-basis li{margin:0 0 4px;line-height:1.6}

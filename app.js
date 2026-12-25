@@ -171,6 +171,9 @@ function coreOf(q){if(!CORES.has(q.family)){
  const w=String(q.en||'').toLowerCase().replace(/n't\b/g,' not').replace(/[’']/g,' ').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x&&!CORE_SKIP.has(x)).map(CORE_STEM);
  CORES.set(q.family,[...new Set(w)].sort().join(' ')||String(q.en).toLowerCase());}
  return CORES.get(q.family);}
+// 書きかえの問題は、もとの文（He plays tennis.）が別の題材になっていることが多い。答えの文・中身が同じ題材につないで、同じ文で段階を追えるようにする（2026-12-24）
+const plainEn=t=>String(t||'').toLowerCase().replace(/[’']/g,"'").replace(/[^a-z' ]/g,'').replace(/ +/g,' ').trim(),TARGET=new Map();
+const targetOf=q=>{if(!TARGET.has(q.id)){const a=String(q.answers?.[0]||'');TARGET.set(q.id,{text:plainEn(a),core:coreOf({family:'answer|'+a,en:a})});}return TARGET.get(q.id);};
 const isStep=()=>S.order==='step'||S.order==='stepSame';
 function stepKinds(){const kinds=S.grade==='forms'?['word_form']:S.types;return STEPS.map(([name,ts],i)=>({i,name,ts:ts.filter(t=>kinds.includes(t))})).filter(x=>x.ts.length);}
 function buildStepSet(){
@@ -180,7 +183,7 @@ function buildStepSet(){
  const pool=filteredPool().filter(q=>!stumble||tagsIn(q).length);
  const scopes=stumble?S.stumbles:S.grade==='forms'?S.morphs:S.units,scopesOf=q=>stumble?tagsIn(q):[S.grade==='forms'?q.category:q.unit];
  const got=Object.fromEntries((S.grade==='forms'?['word_form']:S.types).map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
- const base={requested:max,got,pool,target:{},perTag,steps:steps.length,per,check:extra,checkGot:0};
+ const base={requested:max,got,pool,target:{},perTag,steps:steps.length,per,check:extra,checkGot:0,other:{}};   // other：同じ文がなく、別の文で補った数（段ごと）
  if(!steps.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
  if(stumble&&!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
  if(!stumble&&!scopes.length)return {...base,items:[],issue:'練習する単元・変形を1つ以上選んでください。'};
@@ -202,18 +205,24 @@ function buildStepSet(){
  if(S.order==='stepSame'){
   // そのつまずき（単元）の問題が、多くの段にある題材を先に選ぶ。ただし同じ形の文ばかりになるなら、段が1つ足りない別の形の文を選ぶ（late*4 と vary.cost の比べ合い）。
   // 書きかえだけにつまずきが付く題材（She makes … → doesn't make）は後になる
-  const cands=perScope((fam,scope,rs)=>{const cover=steps.filter(st=>inStep(rs,st).length).length;return cover>1||cover&&steps.length===1?{fam,scope,rs,late:steps.length-cover}:null;}),picked=pick(cands,per);
+  // 書きかえがない題材には、答えの文が同じ（なければ中身が同じ）書きかえの問題をつなぐ
+  const rw=steps.find(st=>st.ts.includes('rewrite')),links=new Map(),linkOf=(k,key)=>links.get(k+'|'+key)||[];
+  if(rw)for(const [,rs] of byFam)for(const q of rs)if(q.type==='rewrite')for(const k of scopesOf(q))if(scopes.includes(k)&&(!stumble||measures(q,k)))for(const key of new Set(['t'+targetOf(q).text,'c'+targetOf(q).core,'c'+coreOf(q)])){const x=k+'|'+key;links.has(x)?links.get(x).push(q):links.set(x,[q]);}
+  const linked=(rs,k)=>{const q=rs.find(x=>x.type!=='rewrite');return !rw||!q||rs.some(x=>x.type==='rewrite')?[]:[...new Set([...linkOf(k,'t'+plainEn(q.en)),...linkOf(k,'c'+coreOf(q))])].filter(x=>x.family!==q.family&&!taken.has(x.family));};
+  const cands=perScope((fam,scope,own)=>{const rs=[...own,...linked(own,scope)],cover=steps.filter(st=>inStep(rs,st).length).length;return cover>1||cover&&steps.length===1?{fam,scope,rs,late:steps.length-cover}:null;}),picked=pick(cands,per);
   for(const st of steps){
    // 同じ文の問題がない段は、同じつまずき（単元）の別の文で補う
-   const others=perScope((fam,scope,rs)=>{const c=inStep(rs,st);return c.length?{fam,scope,rs:[c[0]],late:0}:null;});
-   picked.forEach((x,j)=>{const c=inStep(x.rs,st),q=c.length?c[j%c.length]:takeOne(others,x.scope)?.rs[0];if(q)push(q,st,x.scope);});
+   const later=new Set(picked.map(x=>x.fam)),others=perScope((fam,scope,rs)=>{const c=inStep(rs,st);return c.length?{fam,scope,rs:[c[0]],late:0}:null;});
+   picked.forEach((x,j)=>{const c=inStep(x.rs,st).filter(q=>q.family===x.fam),via=c.length?null:inStep(x.rs,st).find(q=>!taken.has(q.family)&&!later.has(q.family));
+    if(via)taken.add(via.family);
+    const q=c.length?c[j%c.length]:via||takeOne(others,x.scope)?.rs[0];if(q){push(q,st,x.scope);if(!c.length&&!via)base.other[st.name]=(base.other[st.name]||0)+1;}});
   }
  }else for(const st of steps){let n=0;
   pick(perScope((fam,scope,rs)=>{const c=inStep(rs,st);return c.length?{fam,scope,rs:[c[n++%c.length]],late:0}:null;}),per).forEach(x=>push(x.rs[0],st,x.scope));
  }
  // 確かめる：それまでの段に出ていない文だけ（中身が同じ文も除く）。形式は、選んだ形式を順番に混ぜる
  if(extra&&items.length){
-  const seen=new Set(items.map(x=>coreOf(x.q))),kinds=steps.flatMap(st=>st.ts),left={...allocation(scopes,extra).target},ok=perScope((fam,scope,rs)=>!rs.length||taken.has(fam)||seen.has(coreOf(rs[0]))?null:{fam,scope,rs});
+  const seen=new Set(items.flatMap(x=>x.q.type==='rewrite'?[coreOf(x.q),targetOf(x.q).core]:[coreOf(x.q)])),kinds=steps.flatMap(st=>st.ts),left={...allocation(scopes,extra).target},ok=perScope((fam,scope,rs)=>!rs.length||taken.has(fam)||seen.has(coreOf(rs[0]))?null:{fam,scope,rs});
   const one=(t,k)=>{const c=takeOne(ok.filter(c=>!seen.has(coreOf(c.rs[0]))).map(c=>({...c,late:0,rs:c.rs.filter(q=>q.type===t)})).filter(c=>c.rs.length),k);if(c){seen.add(coreOf(c.rs[0]));push(c.rs[0],{i:CHECK_STEP},k);base.checkGot++;}return !!c;};
   let turn=0;for(const quota of [true,false]){let go=true;while(base.checkGot<extra&&go){go=false;for(const k of scopes){if(base.checkGot>=extra||(quota&&left[k]<1))continue;
    for(let j=0;j<kinds.length;j++)if(one(kinds[(turn+j)%kinds.length],k)){turn+=j+1;left[k]--;go=true;break;}}}}
@@ -432,10 +441,10 @@ function teacherAnswer(item,i,label){
 function answersBody(heads){return answerList(heads)+(S.answerDetail==='teacher'?teacherTop(heads):'')+(S.answerDetail===false?'':S.set.map((it,i)=>paperAnswer(it,i,heads[i].answerLabel)).join(''));}
 // 単語リスト（2026-12-24）：このプリントに出る単語の意味を、問題とは別の紙にまとめる。
 // 答えを教えないように、書いたり選んだりする語（hidden）は元の形だけを載せる。元の形がそのまま答えになる語と、意味の違いで選ぶ語は載せない。
-const GL={m:{},f:{},w:{},i:[],p:[],...(window.GLOSSARY||{})},IRREGULAR=new Set([...GL.i,'left']);
+const GL={m:{},f:{},w:{},i:[],p:[],s:[],...(window.GLOSSARY||{})},IRREGULAR=new Set([...GL.i,'left']);
 const EITHER={building:'build',used:'use',meeting:'meet',left:'leave',leaves:'leave'},NOUN_BEFORE=new Set('a an the this that these those my your his her our their its tall new old big high large turn turned on which fallen eating with'.split(' '));   // 前の語で、動詞の形か別の語かを見分ける（is building／this building）
 const FORM_BASE={...EITHER,children:'child',women:'woman',men:'man',feet:'foot',teeth:'tooth',mice:'mouse',geese:'goose',better:'good',best:'good',worse:'bad',worst:'bad',least:'little',most:'many',cannot:''};
-const GRAMMAR_WORDS=new Set('although while since during between among until without because before after if then too also very any some much many few little enough every both either neither another other else yet already still never ever just once again ago here now one myself yourself himself herself ourselves themselves cannot nor as under about from but more most less'.split(' '));
+const GRAMMAR_WORDS=new Set('although while since during between among until without because before after if then too also very any some much many few little enough have every both either neither another other else yet already still never ever just once again ago here now one myself yourself himself herself ourselves themselves cannot nor as under about from but more most less'.split(' '));
 const wordsOf=text=>String(text||'').replace(/[’]/g,"'").match(/[A-Za-z]+(?:'[a-z]+)*|[.?!,()|]/g)||[];
 const headWord=(w,prev='')=>{const l=w.toLowerCase().replace(/^let's$/,'').replace(/'s$/,'');if(EITHER[l]&&!NOUN_BEFORE.has(prev.toLowerCase()))return EITHER[l];return GL.m[l]?l:GL.f[l]||null;};
 const baseWord=w=>{const l=w.toLowerCase().replace(/^let's$/,'').replace(/'s$/,'');return FORM_BASE[l]??(GL.f[l]||(GL.m[l]?l:null));};
@@ -449,17 +458,25 @@ function wordParts(item){   // visible：紙に見えている英文（|は空�
  if(q.type==='ja_to_en')return {visible:ctx,hidden:wordsOf(q.answers[0]),asked:[],written:true};
  return {visible:ctx+' | '+(q.en||''),hidden:[],asked:[]};
 }
+// have は「持っている・食べる」などの意味のときだけ載せる（have to・現在完了・Has the train …? は文法として習うので載せない）
+const HAVE_NEXT=/^(a|an|the|some|any|no|my|your|his|her|our|their|two|three|four|five|six|ten|many|much|few|little|several|enough|more|another|lunch|dinner|breakfast|time|fun|something|anything|wings|class)$/;
+const PLACE_NEXT=/^(the|a|an|my|your|his|her|our|their|this|that|school|bed|work|[A-Z].*|[^A-Za-z].*)$/,SENSES=GL.s.map(([w,a,form,b,m])=>({w,a:new RegExp(a),form,b:new RegExp(b),m}));
+const skipWord=(v,i,h)=>{const t=v[i],next=(v[i+1]||'').toLowerCase(),prev=v[i-1]||'';
+ if(h==='have')return !HAVE_NEXT.test(next)||!/^[A-Za-z]/.test(prev)||/^(long|times|where|how|why|when)$/i.test(prev);
+ if(h==='go'&&t.toLowerCase()==='going'&&next==='to'&&!PLACE_NEXT.test(v[i+2]||'.'))return true;   // be going to 〜（未来）
+ return prev==='.'&&/^(Mr|Mrs|Ms)$/.test(v[i-2]||'');};   // Mr. Brown などの名前
+const senseOf=(v,i,h)=>SENSES.find(s=>s.w===h&&s.form===v[i].toLowerCase()&&s.a.test((v[i-1]||'').toLowerCase())&&s.b.test((v[i+1]||'').toLowerCase()));
 function wordEntries(items){
- const out=new Map(),asked=new Set(),write=new Set(),add=(w,m,form)=>{const e=out.get(w)||{w,m,forms:new Set()};if(form)e.forms.add(form);out.set(w,e);};
+ const out=new Map(),asked=new Set(),write=new Set(),add=(w,m,form,own)=>{const k=own?w+'|'+m:w,e=out.get(k)||{w,m,forms:new Set(),own:!!own};if(form)e.forms.add(form);out.set(k,e);};   // own：この英文だけの意味（単語帳の意味とちがうので、QRコードの練習には出さない）
  const parts=items.map(wordParts);
  for(const p of parts)for(const w of p.asked||[]){asked.add(w.toLowerCase());if(p.blank)write.add(w.toLowerCase());}   // write：空所に書く答え
  const phrasesIn=tokens=>{   // 熟語にふくまれる語は、単語としては載せない
   const heads=tokens.map((t,i)=>headWord(t,tokens[i-1])||t.toLowerCase()),used=new Set();
-  for(let i=0;i<heads.length;i++)for(const p of PHRASES)if(!used.has(i)&&p.t.every((x,k)=>heads[i+k]===x)){add(p.w,p.m);p.t.forEach((_,k)=>used.add(i+k));break;}
+  for(let i=0;i<heads.length;i++)for(const p of PHRASES)if(!used.has(i)&&p.t.every((x,k)=>heads[i+k]===x)&&!p.t.some((x,k)=>asked.has(x)&&tokens[i+k].toLowerCase()!==x)){add(p.w,p.m);p.t.forEach((_,k)=>used.add(i+k));break;}
   return used;};
  for(const p of parts){
   const v=wordsOf(p.visible),used=phrasesIn(v);
-  v.forEach((t,i)=>{if(used.has(i))return;const l=t.toLowerCase().replace(/'s$/,''),h=headWord(t,v[i-1]);if(!h||GRAMMAR_WORDS.has(h)&&asked.has(h))return;add(GL.w[h]||h,GL.m[h],IRREGULAR.has(l)&&l!==h?l:'');});
+  v.forEach((t,i)=>{if(used.has(i))return;const l=t.toLowerCase().replace(/'s$/,''),h=headWord(t,v[i-1]);if(!h||GRAMMAR_WORDS.has(h)&&(asked.has(h)||h==='have'&&(asked.has('has')||asked.has('had')))||skipWord(v,i,h))return;const s=senseOf(v,i,h);if(s)return add(GL.w[h]||h,s.m,'',true);add(GL.w[h]||h,GL.m[h],IRREGULAR.has(l)&&l!==h?l:'');});
   const w=p.hidden,usedH=p.written?phrasesIn(w):new Set();
   w.forEach((t,i)=>{if(usedH.has(i))return;const l=t.toLowerCase(),h=baseWord(t);if(!h||!GL.m[h]||GRAMMAR_WORDS.has(h)||write.has(h))return;add(GL.w[h]||h,GL.m[h]);});
  }
@@ -468,9 +485,9 @@ function wordEntries(items){
 // 単語リストの QR コード（2026-12-24）：スマホで英単語テストを開き、このプリントの単語だけをカードと4択で練習できる。
 // w= は語の番号を2文字ずつで表す（英単語テストの src/core/share.js の packNos と同じ）。生徒の情報は入れない
 const DRILL_URL='https://sk8eralpha0-wq.github.io/eitango-test/',DRILL_MAX=65,DRILL_MIN=5;
-const DRILL_NO=new Map([...Object.entries(GL.n||{}),...GL.p.map(p=>[p[0],p[2]])]);
+const DRILL_NO=new Map([...Object.entries(GL.n||{}),...GL.p.filter(p=>p[2]).map(p=>[p[0],p[2]])]),drillNo=e=>e.own?undefined:DRILL_NO.get(e.w);
 function drillLink(entries){
- const c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',nos=[...new Set(entries.map(e=>DRILL_NO.get(e.w)).filter(Boolean))].sort((a,b)=>a-b);
+ const c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_',nos=[...new Set(entries.map(drillNo).filter(Boolean))].sort((a,b)=>a-b);
  return nos.length<DRILL_MIN||nos.length>DRILL_MAX?null:{n:nos.length,url:`${DRILL_URL}#d=integrated&w=${nos.map(x=>c[x>>6]+c[x&63]).join('')}&dir=en-ja&q=20`};}
 function wordSheets(name){
  const all=wordEntries(S.set);if(!all.length)return '';
@@ -480,8 +497,8 @@ function wordSheets(name){
  const cols=[[]];let used=0;const total=all.reduce((n,e)=>n+lines(e)+.35,0),goal=total<=room*2?Math.max(total/2,8):room;   // 1枚で足りるときは、左右の段をそろえる
  for(const e of all){const h=lines(e)+.35;if(used+h>(cols.length===1&&total<=room*2?goal+1:room)&&cols.at(-1).length){cols.push([]);used=0;}cols.at(-1).push(e);used+=h;}
  const pages=[];for(let i=0;i<cols.length;i+=2)pages.push(cols.slice(i,i+2));
- const known=all.filter(e=>DRILL_NO.has(e.w)),parts=Math.max(1,Math.ceil(known.length/DRILL_MAX));   // 1つに入りきらないときは、同じくらいの数に分けて、1枚に1つずつ付ける
- const drill=k=>{const d=k<parts?drillLink(known.slice(Math.round(k*known.length/parts),Math.round((k+1)*known.length/parts))):null;return d?`<div class="w-qr"><p><b>スマホで練習${parts>1?` ${k+1}／${parts}`:''}</b><br>このプリントの単語${parts>1?'から':''}${d.n}語を、カードと4択で練習できます。</p>${window.makeQRSvg(d.url)}</div>`:'';};
+ const known=all.filter(drillNo),parts=Math.max(1,Math.ceil(known.length/DRILL_MAX));   // 1つに入りきらないときは、同じくらいの数に分けて、1枚に1つずつ付ける
+ const drill=k=>{const d=k<parts?drillLink(known.slice(Math.round(k*known.length/parts),Math.round((k+1)*known.length/parts))):null;return d?`<div class="w-qr"><p><b>スマホで練習${parts>1?` ${k+1}／${parts}`:''}</b><br>${d.n===all.length?`${d.n}語`:`${all.length}語のうち${d.n}語`}を、カードと4択で練習できます。</p>${window.makeQRSvg(d.url)}</div>`:'';};
  const row=e=>`<li><span lang="en">${esc(e.w)}${e.forms.size?`<small>（${[...e.forms].map(esc).join('・')}）</small>`:''}</span><span>${esc(e.m)}</span></li>`;
  return pages.map((p,k)=>`<section class="words-page${large?' t-large':''}"><header><h2>単語リスト</h2>${name?`<span class="w-name">${esc(name)}</span>`:''}<p>${setMark()}${pages.length>1?`${k+1}／${pages.length}枚 ／ `:''}テスト番号 ${esc(S.seed)} ／ ${all.length}語</p>${drill(k)}</header><div class="w-cols">${p.map(c=>`<ul>${c.map(row).join('')}</ul>`).join('')}</div></section>`).join('');
 }
@@ -491,6 +508,18 @@ const ONE_MIN=.88;   // 「1枚に収める」で文字を縮める下限（英�
 const ONE_TIGHT=1;   // 1枚に収めるとき、1問ごとに詰める余白（mm）
 let oneRatio=0;      // 直前の計算で、1枚に入れるのに必要な縮小率（1以上ならそのまま入る）
 function oneSheet(){const keep={onePage:S.onePage,output:S.output};S.onePage=true;S.output='questions';oneRatio=0;try{planSheets(sectionHeads(S.set),S.printTitle||'');return oneRatio;}finally{Object.assign(S,keep);}}   // S.set が1枚に入るか：ONE_MIN 以上なら入る
+// 最後の紙がすかすか（前の紙の半分より少ない）になるときは、枚数を変えずに、前の紙と量をそろえる（2026-12-24。10問・9問・1問 → 7問・7問・6問）
+function evenPages(starts,cut,n,size,fits){
+ const out=[],segs=cut>0?[[0,cut],[cut,n]]:[[0,n]];
+ for(const [a,b] of segs){const own=starts.filter(x=>x>=a&&x<b),k=own.length,count=i=>(own[i+1]??b)-own[i];
+  if(k<2||count(k-1)*2>=count(k-2)){out.push(...own);continue;}
+  const memo=new Map(),best=(from,left)=>{const key=from+'|'+left;if(memo.has(key))return memo.get(key);let r=null;
+   if(left===1)r=fits(from,b)?{cost:size(from,b)**2,at:[from]}:null;
+   else for(let to=from+1;to<=b-left+1&&fits(from,to);to++){const next=best(to,left-1),cost=next&&size(from,to)**2+next.cost;if(next&&(!r||cost<r.cost))r={cost,at:[from,...next.at]};}
+   memo.set(key,r);return r;};
+  out.push(...(best(a,k)?.at||own));}
+ return out;
+}
 function planSheets(heads,name){
  const PER=perSheet(),n=S.set.length,cut=S.onePage?-1:S.set.findIndex(it=>it.check);   // 「確かめる」は新しい紙から始める（別に配って、点数を分けて見られるように）
  const run=(a,b)=>Array.from({length:Math.ceil((b-a)/PER)},(_,k)=>a+k*PER),fixed=()=>cut>0?[...run(0,cut),...run(cut,n)]:run(0,n).length?run(0,n):[0];
@@ -509,7 +538,7 @@ function planSheets(heads,name){
   if(S.onePage){const used=bot(items[n-1])-blockTop[0]-n*ONE_TIGHT;oneRatio=(avail-1)/(head+used);if(oneRatio>=ONE_MIN)return [0];}   // 入りきらないときは、ふつうに分ける
   const starts=[0];let from=0;
   for(let i=1;i<n;i++){const used=bot(items[i])-blockTop[from]+(heads[from].head.includes('d-big')?0:cont);if(i===cut||i-from>=PER||used>room){starts.push(i);from=i;}}
-  return starts;
+  return evenPages(starts,cut,n,(a,b)=>bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont),(a,b)=>b-a<=PER&&(b-a===1||bot(items[b-1])-blockTop[a]+(heads[a].head.includes('d-big')?0:cont)<=room));
  }catch{return fixed();}
  finally{root.innerHTML=keepHtml;keepStyle===null?root.removeAttribute('style'):root.setAttribute('style',keepStyle);root.className=keepClass;}
 }
