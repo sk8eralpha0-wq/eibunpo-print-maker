@@ -31,7 +31,10 @@ window.LESSON.deep.tools = (seed, same) => {
     word: ([w, m], skill) => ({ type: 'word', html: `<p><span class="l-ja l-big">${esc(m)}</span>　${gap}${gap}</p>`, a: w, skill, en: w }),
   };
   const ex = (title, type, items, how = HOW[type], two = /choice|fill|find|word|form|sort/.test(type)) => ({ ex: title, how, items, cls: two ? 'l-two' : '' });
-  return { r, s, take, one: src => take(1, src)[0], mix: a => shuffle(a, r), P, ex,
+  // 主語：[文のはじめ, 意味, 今の be動詞, 過去の be動詞, 疑問文での形, 答えの主語, ほかの1人なら1]
+  const SU = [['I', '私は', 'am', 'was', 'I', 'I'], ['You', 'あなたは', 'are', 'were', 'you', 'I'], ['We', '私たちは', 'are', 'were', 'we', 'we'], ['They', '彼らは', 'are', 'were', 'they', 'they'], ['He', '彼は', 'is', 'was', 'he', 'he', 1], ['She', '彼女は', 'is', 'was', 'she', 'she', 1], ['Ken', 'ケンは', 'is', 'was', 'Ken', 'he', 1], ['Emi', 'エミは', 'is', 'was', 'Emi', 'she', 1]];
+  const cap = x => x[0].toUpperCase() + x.slice(1), pageRW = (skills, h, aim, steps, ja, free, x = {}) => ({ skills, h, aim, body: [['steps', ...steps], ...(x.text ? [['text', x.text]] : []), ...(x.order ? [ex('並べる', 'order', x.order, x.orderHow)] : []), ex('日本語に直す', 'toJa', ja, x.jaHow), ex('自分の力で書く', 'free', free, x.freeHow)] });   // 「読もう・書こう」のページ
+  return { SU, SQ: SU.filter(x => !/^(I|We)$/.test(x[0])), cap, pageRW, r, s, take, one: src => take(1, src)[0], mix: a => shuffle(a, r), P, ex,
     // よく出る言い方
     T: { q: '次の文を、疑問文に書きかえましょう。', oq: '日本語に合うように、語を正しい順に並べて書きましょう。最後に ? を付けます。', ans: '［　］に合わせて、質問に英語で答えましょう。', mixNeg: '次の英文を、日本語に直しましょう。not のない文も混ざっています。', both: 'ヒントはありません。「〜ない」の文かどうかを、自分で決めて書きましょう。', hint: '日本語に合う英文を書きましょう。［　］の言葉を使います。' },
     vs: (a, b) => ['html', `<div class="l-vs">${[a, b].map(([t, e, j]) => `<div><b>${t}</b><p>${en(e)}</p><p>${j}</p></div>`).join('<i>→</i>')}</div>`],

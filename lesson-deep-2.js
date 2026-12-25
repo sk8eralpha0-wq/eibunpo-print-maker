@@ -212,7 +212,7 @@ data['g1-u10'] = {
     ask: [['この質問に Yes と答えられる？', '疑問詞が必要な文かどうかを分けられるか'], ['疑問詞をかくすと、どんな文になる？', '後ろが疑問文の順番だと分かっているか'], ['この文の主語はどれ？', 'Who が主語の文を見分けられるか']],
     miss: [['Where you play tennis?', '疑問詞の後ろの語順', [4]], ['Where do he play 〜?', 'do / does の使い分け', [5]], ['Where 〜? に Yes, I do. と答える', '疑問詞への答え方', [6]], ['Whose is bag this?', 'Whose ＋ 名詞', [9]], ['Who does play 〜? / Who play 〜?', 'Who が主語の形', [10]], ['How many pen 〜?', 'How many ＋ 複数形', [12]]],
     time: '1回45分なら5回が目安です（① 疑問詞の意味と Where is、② do / does、③ 答え方と読む・書く、④ Whose・Which・Who、⑤ Why・How、まちがい直し）。確認テストは、次の回の最初に行うと定着が分かります。',
-    next: [PASS + '標準の冊子で、What time や How long まで広げる。', RETRY, '語順がくずれる → 疑問詞を指でかくし、Do you 〜? の文になっているかを確かめさせる。'],
+    next: [PASS + '11 命令文の超基礎へ進む（What time や How long は標準の冊子で扱う）。', RETRY, '語順がくずれる → 疑問詞を指でかくし、Do you 〜? の文になっているかを確かめさせる。'],
   },
 };
 })();
