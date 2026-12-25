@@ -79,6 +79,7 @@
 .l-acols{columns:2;column-gap:8mm}.l-dans small{display:inline;margin-left:4mm}
 .l-guide{font-size:10.2pt;line-height:1.5}.l-guide h3{margin-top:2.6mm}.l-gl{margin:1mm 0;padding-left:5mm}.l-gt{min-width:100%;margin:1.5mm 0}.l-gt td{text-align:left;padding:.9mm 2.5mm}.l-gt td:first-child{font-weight:700}
 .l-think>p:first-child>b,.l-think>p>b,.l-st>p>b{font-weight:600}.l-gt td:first-child{min-width:19mm}
+.l-map.l-slim li{padding:.45mm 0}.l-bs{min-width:0;width:17mm}.l-map.l-slim small{line-height:1.35}
 /* 画面 */
 .ls-box{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:20px;align-items:start}
 .ls-list .st-rows{margin-top:12px}

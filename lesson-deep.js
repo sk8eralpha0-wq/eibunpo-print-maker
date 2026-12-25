@@ -1,4 +1,4 @@
-// 超基礎の冊子（2026-12-26）：英語をはじめて習う生徒・学び直しの生徒に、先生の授業の順番のまま教える。試験単元は be動詞の am / are。
+// 超基礎の冊子（2026-12-26）：英語をはじめて習う生徒・学び直しの生徒に、先生の授業の順番のまま教える。いまあるのは be動詞の am / are と、一般動詞（I / You）。
 // 1単元＝最小の技能（skills）の並び。解説は固定、問題は「その時点までに習った語と形」だけを組み合わせて作る（問題データは使わない）。
 // ページ＝{ skills: [技能の番号], h: 見出し, aim: このページの目標, body: ブロックの並び }。ブロックは下の BLOCK の関数。
 (() => {
@@ -22,7 +22,13 @@ const BLOCK = {
   html: s => s,
 };
 const HOW = { find: '主語を○で囲み、動詞に下線を引きましょう。', choice: '（　）の中から正しいものを選んで、○で囲みましょう。', rewrite: '次の文を、否定文に書きかえましょう。', fill: '日本語に合うように、＿＿に1語ずつ書きましょう。', order: '日本語に合うように、語を正しい順に並べて書きましょう。', toJa: '次の英文を、日本語に直しましょう。', hint: '日本語に合う英文を書きましょう。ヒントは、最後に置く言葉だけです。', free: 'ヒントはありません。日本語に合う英文を、自分の力で書きましょう。', word: '次の意味の英語を、上の表を見ながら書きましょう。', fix: 'どの文にも、まちがいが1つあります。正しい文に書き直しましょう。', short: '下線の部分を短くして、文を書き直しましょう。', test: '' };
-const line = '<span class="l-line"></span>', gap = '<span class="l-blank"></span>';
+const line = '<span class="l-line"></span>', gap = '<span class="l-blank"></span>', gapS = '<span class="l-blank l-bs"></span>';
+
+// 出た回数の少ない文から n 問えらぶ。same の項目（主語・語など）が同じ文は続けて選ばれにくい
+const picker = (r, same) => { const seen = new Map(); return (n, src) => { const out = [], c = shuffle(src, r), cost = q => (seen.get(q.key) || 0) * 3 + Object.entries(same).reduce((t, [k, w]) => t + out.filter(o => o[k] === q[k]).length * w, 0); while (out.length < n && c.length) { const q = c.sort((a, b) => cost(a) - cost(b)).shift(); seen.set(q.key, (seen.get(q.key) || 0) + 1); out.push(q); } return shuffle(out, r); }; };
+
+// 2択の並び：正解がいつも同じ側にならないように、2問ごとに左右を1回ずつにする
+const sides = r => { let i = 0, f = false; return (a, b) => { f = i++ % 2 ? !f : r() < 0.5; return f ? [a, b] : [b, a]; }; };
 
 // ---------- 単元の中身
 const DEEP = {
@@ -36,16 +42,14 @@ const DEEP = {
       const A = [['happy', 'うれしい', 'うれしいです', 'うれしくありません'], ['sad', '悲しい', '悲しいです', '悲しくありません', 'You'], ['fine', '元気な', '元気です', '元気ではありません'], ['busy', 'いそがしい', 'いそがしいです', 'いそがしくありません'], ['tired', 'つかれた', 'つかれています', 'つかれていません'], ['kind', '親切な', '親切です', '親切ではありません', 'I']];
       const N = [['a student', '生徒', '生徒です', '生徒ではありません'], ['a teacher', '先生', '先生です', '先生ではありません'], ['a singer', '歌手', '歌手です', '歌手ではありません']];
       const all = (list, neg) => S.flatMap(([s, sj, b]) => list.filter(w => w[4] !== s).map(w => ({ s, b, w: w[0], hint: w[1], neg, en: `${s} ${b}${neg ? ' not' : ''} ${w[0]}.`, ja: `${sj}${neg ? w[3] : w[2]}。`, key: `${s}${w[0]}${neg}` })));
-      const seen = new Map();   // 同じ英文ばかりにならないように、出た回数の少ない文から選ぶ
-      // I と You が半分ずつ、同じ語が続かないように n 問えらぶ
-      const take = (n, src) => { const out = [], c = shuffle(src, r); while (out.length < n && c.length) { const cost = q => (seen.get(q.key) || 0) * 3 + out.filter(o => o.w === q.w).length * 2.5 + out.filter(o => o.s === q.s).length * 2 + out.filter(o => o.neg === q.neg).length * 1.2; const q = c.sort((a, b) => cost(a) - cost(b)).shift(); seen.set(q.key, (seen.get(q.key) || 0) + 1); out.push(q); } return shuffle(out, r); };
+      const take = picker(r, { w: 2.5, s: 2, neg: 1.2 }), side = sides(rng(seed + 1));   // 並びは別の乱数で決める（同じ冊子番号の問題を変えないため）
       const aff = all(A, false), affN = all(N, false), neg = all(A, true), negN = all(N, true), both = [...aff, ...affN, ...neg, ...negN];
       const why = q => `主語 ${q.s} → ${q.b}${q.neg ? ' → not' : ''} → ${q.w}`, ask = skill => (q, o) => ({ ja: q.ja, skill, ...o, say: q });
       const toks = q => [q.s, q.b, ...(q.neg ? ['not'] : []), q.w];
       const P = {   // 問題の形。html：紙に出す文／a：答え／how：考え方
         find: q => ({ type: 'find', html: `<p>${en(esc(q.en))}</p>`, a: `主語 ${q.s}　動詞 ${q.b}`, skill: 1, en: q.en }),
         be: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${mixed(['am', 'are'], r).join(' / ')} )</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.b, how: `主語が ${q.s} なので ${q.b}`, skill: q.s === 'I' ? 5 : 6, en: q.en }),
-        pos: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${mixed([`${q.b} not`, `not ${q.b}`], r).join(' / ')} )</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: `${q.b} not`, how: `not は ${q.b} のすぐ後ろ`, skill: 13, en: q.en }),
+        pos: q => ({ type: 'choice', html: `<p>${en(`${q.s} <b class="l-ch">( ${side(`${q.b} not`, `not ${q.b}`).join(' / ')} )</b> ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: `${q.b} not`, how: `not は ${q.b} のすぐ後ろ`, skill: 13, en: q.en }),
         an: q => { const w = q.w.replace(/^a /, ''), noun = /^a /.test(q.w); return { type: 'choice', html: `<p>${en(`${q.s} ${q.b} <b class="l-ch">( ${mixed([w, 'a ' + w], r).join(' / ')} )</b>.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.w, how: noun ? `${w} は「人」を表す言葉なので a を付ける` : `${w} は「ようす」を表す言葉なので a は付けない`, skill: 9, en: q.en }; },
         fill: q => ({ type: 'fill', html: `<p>${en(`${q.s} ${gap}${q.neg ? ' ' + gap : ''} ${esc(q.w)}.`)}</p><p class="l-ja">${esc(q.ja)}</p>`, a: q.b + (q.neg ? ' not' : ''), how: q.neg ? `${q.s} には ${q.b}、「ではない」は be動詞のすぐ後ろに not` : `主語が ${q.s} なので ${q.b}`, skill: q.neg ? 13 : q.s === 'I' ? 5 : 6, en: q.en }),
         order: q => ({ type: 'order', html: `<p class="l-ja">${esc(q.ja)}</p><p>${en(`( ${mixed(toks(q), r).map(esc).join(' / ')} )`)}</p>${staff}`, a: q.en, how: why(q), skill: q.neg ? 13 : /^a /.test(q.w) ? 7 : 8, en: q.en }),
@@ -93,6 +97,75 @@ const DEEP = {
       next: ['確認テストが10問以上正解、しかも「自分の力で書く」が4問中3問以上正解 → 標準の冊子の「4 〜ですか」へ進む。', '9問以下 → まちがえた問題の「もどるページ」だけをやり直し、冊子番号を変えて確認テストをもう一度行う。', '「自分の力で書く」だけできない → 書く練習を増やす前に、語順（英語の文は、どんな順番？）と組み合わせ（be動詞は、何をする言葉？）を確かめる。'],
     },
   },
+  'g1-u04': {
+    title: '一般動詞の文（I / You）', lead: '「〜します」「〜しません」「〜しますか」を、自分の力で書けるようになろう。',
+    note: '「何を」「いつ」とたずねる文は、この冊子が終わってから、くわしさ「標準」の冊子で学びます。',
+    skills: { 1: '主語と動詞が分かる', 2: '使う単語の意味が分かる', 3: '「何を」より動詞を先に置く', 4: 'be動詞の文と一般動詞の文を見分ける', 5: '日本語に合う一般動詞を書く', 6: '主語 → 動詞 → 何を の順に並べる', 7: '「〜します」の文を日本語に直す', 8: '「〜します」の文を英語で書く', 9: 'do not の意味が分かる', 10: 'do not を動詞の前に置く', 11: '否定文を日本語に直す', 12: '否定文を英語で書く', 13: 'Do を文の最初に置く', 14: 'Do you 〜? に答える', 15: '疑問文を日本語に直す', 16: '疑問文を英語で書く', 17: '短い形 don’t を使う' },
+    make(seed) {
+      const r = rng(seed), S = [['I', '私は', 'am'], ['You', 'あなたは', 'are']];
+      // [動詞, 何を, 〜します, 〜しません, 〜しますか]。冠詞や複数形がいらない組み合わせだけ
+      const o = (v, w, j) => [v, w, `${j}ます`, `${j}ません`, `${j}ますか`], like = (w, j) => ['like', w, `${j}が好きです`, `${j}が好きではありません`, `${j}が好きですか`];
+      const V = [o('play', 'tennis', 'テニスをし'), o('eat', 'curry', 'カレーを食べ'), o('drink', 'milk', '牛乳を飲み'), o('watch', 'TV', 'テレビを見'), o('study', 'English', '英語を勉強し'), like('music', '音楽'), like('tennis', 'テニス'), like('curry', 'カレー'), like('milk', '牛乳'), like('English', '英語')];
+      const row = (k, [s, sj, b], [v, w, ...j]) => ({ k, s, b, v, w, vw: `${v} ${w}`, neg: k === 1, en: k === 2 ? `Do you ${v} ${w}?` : `${s}${k ? ' do not' : ''} ${v} ${w}.`, ja: `${sj}${j[k]}。`, key: `${k}${s}${v}${w}` });
+      const aff = S.flatMap(s => V.map(v => row(0, s, v))), neg = S.flatMap(s => V.map(v => row(1, s, v))), ask = V.map(v => row(2, S[1], v));
+      const be = S.flatMap(([s, sj, b]) => [['busy', 'いそがしいです'], ['happy', 'うれしいです'], ['tired', 'つかれています']].map(([w, j]) => ({ k: 3, s, b, v: b, w, vw: w, en: `${s} ${b} ${w}.`, ja: `${sj}${j}。`, key: `be${s}${w}` })));
+      const take = picker(r, { vw: 2.5, v: 3.5, s: 2.5 }), side = sides(r), other = sides(r);
+      const toks = q => q.k === 2 ? ['Do', 'you', q.v, q.w] : [q.s, ...(q.k ? ['do', 'not'] : []), q.v, q.w];
+      const why = q => q.k === 2 ? `Do → you → ${q.v} → ${q.w}。最後は ?` : `主語 ${q.s}${q.k ? ' → do not' : ''} → ${q.v} → ${q.w}${q.k ? '（don’t でも正しい）' : ''}`;
+      const ja = q => `<p class="l-ja">${esc(q.ja)}</p>`, ch = (a, b) => `<b class="l-ch">( ${side(a, b).join(' / ')} )</b>`   /* a が正解 */;
+      const P = {
+        find: q => ({ type: 'find', html: `<p>${en(esc(q.en))}</p>`, a: `主語 ${q.s}　動詞 ${q.v}`, skill: 1, en: q.en }),
+        kind: q => ({ type: 'choice', html: `<p>${en(`${q.s} ${ch(q.v, q.k === 3 ? 'like' : q.b)} ${q.w}.`)}</p>${ja(q)}`, a: q.v, how: q.k === 3 ? `ようすを言う文なので be動詞の ${q.b}` : `${/好き/.test(q.ja) ? '「好き」' : '動き'}を言う文なので一般動詞の ${q.v}`, skill: 4, en: q.en }),
+        not: q => { const x = other(`${q.b} not`, 'not')[0]; return { type: 'choice', html: `<p>${en(`${q.s} ${ch('do not', x)} ${q.v} ${q.w}.`)}</p>${ja(q)}`, a: 'do not', how: x === 'not' ? 'not だけでは作れない。do もいる' : `動詞は ${q.v}。be動詞は使わない`, skill: 10, en: q.en }; },
+        start: q => ({ type: 'choice', html: `<p>${en(`${ch('Do', 'Are')} you ${q.v} ${q.w}?`)}</p>${ja(q)}`, a: 'Do', how: `動詞が ${q.v}（一般動詞）なので Do`, skill: 13, en: q.en }),
+        reply: (q, yes) => ({ type: 'choice', html: `<p>${en(esc(q.en))}</p><p>${en(yes ? `Yes, I ${ch('do', 'am')}.` : `No, I ${ch('do not', 'am not')}.`)}</p>`, a: yes ? 'do' : 'do not', how: 'Do でたずねられたら、do で答える', skill: 14, en: `${q.en} ${yes ? 'Yes, I do.' : 'No, I do not.'}` }),
+        answer: (q, yes) => ({ type: 'answer', html: `<p>${en(esc(q.en))}<span class="l-hint1">［ ${yes ? 'はい' : 'いいえ'} ］</span></p>${staff}`, a: yes ? 'Yes, I do.' : 'No, I do not.', how: yes ? 'you（あなた）にたずねられたので、I（私）で答える' : 'No, I don’t. でも正しい', skill: 14, en: `${q.en} ${yes ? 'Yes, I do.' : 'No, I do not.'}` }),
+        fill: q => ({ type: 'fill', html: `<p>${en(q.k ? `${q.s} ${gapS} ${gapS} ${q.v} ${q.w}.` : `${q.s} ${gap} ${q.w}.`)}</p>${ja(q)}`, a: q.k ? 'do not' : q.v, how: q.k ? `動詞 ${q.v} の前に do not` : '', skill: q.k ? 10 : 5, en: q.en }),
+        order: q => ({ type: 'order', html: `${ja(q)}<p>${en(`( ${mixed(toks(q), r).join(' / ')} )`)}</p>${staff}`, a: q.en, how: why(q), skill: [6, 10, 13][q.k], en: q.en }),
+        rewrite: q => ({ type: 'rewrite', html: `<p>${en(`${q.s} ${q.v} ${q.w}.`)}</p>${staff}`, a: q.en, how: q.k === 2 ? '文の最初に Do を置き、最後を ? にする' : `動詞 ${q.v} をさがして、その前に do not を入れる`, skill: q.k === 2 ? 13 : 10, en: q.en }),
+        toJa: q => ({ type: 'toJa', html: `<p>${en(esc(q.en))}</p>${line}`, a: q.ja, how: ['', 'do not があるので「〜ない」という意味にする', 'Do で始まり ? で終わるので「〜か」とたずねる'][q.k], skill: [7, 11, 15][q.k], en: q.en }),
+        hint: q => ({ type: 'hint', html: `<p class="l-ja l-big">${esc(q.ja)}<span class="l-hint1">［ ${en(q.v)} ］</span></p>${staff}`, a: q.en, how: why(q), skill: [8, 12, 16][q.k], en: q.en }),
+        free: q => ({ type: 'free', html: `<p class="l-ja l-big">${esc(q.ja)}</p>${staff}`, a: q.en, how: why(q), skill: [8, 12, 16][q.k], en: q.en }),
+        // 典型的なまちがい：be動詞を入れてしまう／日本語の語順／do がない／Are で始める
+        fix: (q, kind) => { const [bad, how, skill] = { be: [`${q.s} ${q.b} ${q.v} ${q.w}.`, `動詞は ${q.v} の1つだけ。${q.b} はいらない`, 4], order: [`${q.s} ${q.w} ${q.v}.`, `「何を」より動詞が先。${q.v} を ${q.s} のすぐ後ろに置く`, 3], not: [`${q.s} not ${q.v} ${q.w}.`, `not だけでは作れない。${q.v} の前に do not を置く`, 10], are: [`Are you ${q.v} ${q.w}?`, `動詞が ${q.v} なので、Are ではなく Do で始める`, 13] }[kind]; return { type: 'fix', html: `<p>${en(esc(bad))}<span class="l-ja">（${esc(q.ja)}）</span></p>${staff}`, a: q.en, how, skill, en: q.en }; },
+        short: q => ({ type: 'short', html: `<p>${en(`${q.s} <u>do not</u> ${q.v} ${q.w}.`)}</p>${staff}`, a: `${q.s} don't ${q.v} ${q.w}.`, how: 'do not → don’t', skill: 17, en: q.en }),
+        word: ([w, m]) => ({ type: 'word', html: `<p><span class="l-ja l-big">${esc(m)}</span>　${gap}${gap}</p>`, a: w, skill: 2, en: w }),
+      };
+      const ex = (title, type, items, how = HOW[type], cls = '') => ({ ex: title, how, items, cls }), two = 'l-two', vs = (a, b) => ['html', `<div class="l-vs">${[a, b].map(([t, e, j]) => `<div><b>${t}</b><p>${en(e)}</p><p>${j}</p></div>`).join('<i>→</i>')}</div>`];
+      const m = {}, H = { q: '次の文を、疑問文に書きかえましょう。', oq: '日本語に合うように、語を正しい順に並べて書きましょう。最後に ? を付けます。', hint: '日本語に合う英文を書きましょう。ヒントは動詞だけです。' };
+      m.words = [['play', 'プレイ', '（スポーツを）する'], ['tennis', 'テニス', 'テニス'], ['eat', 'イート', '食べる'], ['curry', 'カリー', 'カレー'], ['drink', 'ドリンク', '飲む'], ['milk', 'ミルク', '牛乳'], ['watch', 'ウォッチ', '（テレビなどを）見る'], ['TV', 'ティービー', 'テレビ'], ['study', 'スタディ', '勉強する'], ['English', 'イングリッシュ', '英語'], ['like', 'ライク', '〜が好きだ'], ['music', 'ミュージック', '音楽']];
+      const [e1, e2] = [take(1, ask)[0], take(1, ask)[0]];
+      m.pages = [
+        { skills: [2], h: '準備：この冊子で使う単語', aim: '左の6語が動詞、右の6語が「何を」に入る言葉です。', body: [['words', m.words], ['text', ['カタカナは目安です。先生のあとに続けて、声に出して読みましょう。', 'English は、文のどこにあっても**大文字**で始めます。TV は2文字とも大文字です。', '**動詞と「何を」に使うのは、この12語だけです。** 忘れたら、いつでもこのページにもどってかまいません。']], ex('単語を書く', 'word', shuffle(m.words, r).map(w => P.word([w[0], w[2].replace(/（.*?）|〜が/g, '')])), HOW.word, two)] },
+        { skills: [1, 3], h: '「私はテニスをします」は、どんな順番？', aim: '「何をするか」の動詞を、主語のすぐ後ろに置くことを知ります。', body: [['text', ['play（する）・eat（食べる）・like（好きだ）のように、動きや気持ちを表す動詞を**一般動詞**といいます。']], ['sub', '日本語とくらべてみよう'], ['order', { en: [['I', '主語'], ['play', '動詞'], ['tennis.', '何を']], ja: [['私は', '主語'], ['テニスを', '何を'], ['します。', '動詞']], link: [[0, 0], [1, 2], [2, 1]] }], ['text', ['日本語の動詞は**文の最後**、英語の動詞は**主語のすぐ後ろ**です。「テニスを」の「を」にあたる英語はありません。動詞の後ろに置くだけで伝わります。']], ['point', '英語は「主語 → 動詞 → 何を」の順。'], ex('見つける', 'find', take(6, aff).map(P.find), HOW.find, two)] },
+        { skills: [4], h: 'be動詞の文と、どうちがう？', aim: 'am / are を使う文と、一般動詞を使う文を見分けます。', body: [['text', ['英語の1つの文に、動詞は**1つ**です。be動詞（am / are）も動詞なので、一般動詞といっしょには使いません。']], ['html', `<table class="l-tb l-wtb"><thead><tr><th>言いたいこと</th><th>使う動詞</th><th>例</th></tr></thead><tbody><tr><td>ようす・職業（〜です）</td><td>be動詞</td><td>${en('I <u>am</u> busy.')}<br>私はいそがしいです。</td></tr><tr><td>動き（〜します）</td><td>一般動詞</td><td>${en('I <u>play</u> tennis.')}<br>私はテニスをします。</td></tr><tr><td>好き（〜が好きです）</td><td>一般動詞 like</td><td>${en('I <u>like</u> music.')}<br>私は音楽が好きです。</td></tr></tbody></table>`], ['text', ['「好きです」は「です」で終わりますが、使うのは am ではなく **like** です。like 1語で「好きだ」という意味になります。']], ['point', '1つの文に動詞は1つ。be動詞か一般動詞の、どちらか。'], ['text', ['思い出そう：busy（いそがしい）　happy（うれしい）　tired（つかれた）']], ex('選ぶ', 'choice', shuffle([...take(2, aff.filter(q => q.v === 'like')), ...take(4, aff.filter(q => q.v !== 'like')), ...take(4, be)], r).map(P.kind), HOW.choice, two)] },
+        { skills: [5, 6], h: '「〜します」の文を作ろう', aim: '主語 → 動詞 → 何を の順に、自分で文を組み立てます。', body: [['steps', '「あなたは牛乳を飲みます。」を英語にしよう。', [['だれの話？', '「あなた」 → You'], ['どうする？（動詞）', '「飲みます」 → drink'], ['何を？', '「牛乳を」 → milk'], ['主語 → 動詞 → 何を の順に並べる', 'You - drink - milk']], 'You drink milk.'], ex('穴埋め', 'fill', take(4, aff).map(P.fill), HOW.fill, two), ex('並べる', 'order', take(3, aff).map(P.order))] },
+        { skills: [7], h: '「〜します」の文の意味をつかもう', aim: '英語を読んで、自然な日本語に直します。', body: [['steps', 'I study English. を日本語に直そう。', [['主語はだれ？', 'I → 私は'], ['動詞の後ろにあるのは？', 'English → 英語を'], ['動詞の意味を最後に置く', 'study → 勉強します']], '私は英語を勉強します。'], ['text', ['like の文は「〜**が**好きです」と直します。']], ex('日本語に直す', 'toJa', take(7, aff).map(P.toJa))] },
+        { skills: [8], h: '「〜します」の文を、自分で書こう', aim: 'ヒントを減らしながら、英文を1から書きます。', body: [['steps', '「私は音楽が好きです。」を英語にしよう。', [['だれの話？', '「私」 → I'], ['動詞は？（「です」につられない）', '「好きです」 → like'], ['何が好き？', '「音楽」 → music']], 'I like music.'], ex('ヒントを使って書く', 'hint', take(3, aff).map(P.hint), H.hint), ex('自分の力で書く', 'free', take(4, aff).map(P.free))] },
+        { skills: [9, 10], h: '「〜しません」の文を作ろう', aim: 'do not を入れる場所を覚えます。', body: [['text', ['一般動詞の否定文には **do not（ドゥー ノット）** の2語を使います。この do は、否定文を作るための言葉で、「する」という意味はありません。']], vs(['「〜します」の文', 'I drink milk.', '私は牛乳を飲みます。'], ['否定文', 'I <u>do not</u> drink milk.', '私は牛乳を飲みません。']), ['point', 'do not は、動詞の**すぐ前**。動詞と「何を」はそのまま。'], ['text', ['be動詞の否定文（I am not busy.）とは、作り方がちがいます。']], ex('選ぶ', 'choice', take(4, neg).map(P.not), HOW.choice, two), ex('書きかえる', 'rewrite', take(3, neg).map(P.rewrite))] },
+        { skills: [10], h: '否定文を組み立てよう', aim: 'do not と動詞を、正しい順に置けるようにします。', body: [['steps', '「あなたはテレビを見ません。」を英語にしよう。', [['だれの話？', '「あなた」 → You'], ['「ません」があるので', '動詞の前に do not'], ['動詞は？', '「見る」 → watch'], ['何を？', '「テレビを」 → TV']], 'You do not watch TV.'], ex('穴埋め', 'fill', take(4, neg).map(P.fill), HOW.fill, two), ex('並べる', 'order', take(3, neg).map(P.order))] },
+        { skills: [11, 12], h: '否定文を読もう・書こう', aim: 'do not を見落とさずに読み、自分でも書きます。', body: [['steps', 'I do not like curry. を日本語に直そう。', [['主語はだれ？', 'I → 私は'], ['do not はある？', 'ある → 「〜ない」'], ['動詞と、その後ろは？', 'like curry → カレーが好き']], '私はカレーが好きではありません。'], ex('日本語に直す', 'toJa', shuffle([...take(3, neg), ...take(1, aff)], r).map(P.toJa), '次の英文を、日本語に直しましょう。do not のない文も混ざっています。'), ex('自分の力で書く', 'free', shuffle([...take(2, neg), ...take(1, aff)], r).map(P.free), 'ヒントはありません。「〜します」か「〜しません」かを、自分で決めて書きましょう。')] },
+        { skills: [13], h: '「〜しますか」の文を作ろう', aim: 'たずねる文を、Do で始められるようにします。', body: [['text', ['「〜しますか」とたずねる文を**疑問文**といいます。文の最初に **Do** を置き、最後を **?（クエスチョンマーク）** にします。']], vs(['「〜します」の文', 'You like music.', 'あなたは音楽が好きです。'], ['疑問文', '<u>Do</u> you like music<u>?</u>', 'あなたは音楽が好きですか。']), ['point', 'Do を最初に置くだけ。you から後ろの順番は変えない。'], ['text', ['文の最初ではなくなるので、You は小文字の you になります。']], ex('選ぶ', 'choice', take(4, ask).map(P.start), HOW.choice, two), ex('書きかえる', 'rewrite', take(3, ask).map(P.rewrite), H.q)] },
+        { skills: [14], h: 'Do you 〜? に答えよう', aim: 'はい・いいえを、do を使って答えます。', body: [['text', ['**Do** でたずねられたら、答えにも **do** を使います。「あなたは」とたずねられたので、答えの主語は **I（私は）** です。']], ['html', `<table class="l-tb l-wtb"><thead><tr><th>たずねる文</th><th>はい</th><th>いいえ</th></tr></thead><tbody><tr><td>${en('Do you play tennis?')}<br>あなたはテニスをしますか。</td><td>${en('Yes, I do.')}<br>はい、します。</td><td>${en('No, I do not.')}<br>いいえ、しません。</td></tr></tbody></table>`], ['point', 'Do 〜? には、Yes, I do. か No, I do not. で答える。'], ex('選ぶ', 'choice', take(4, ask).map((q, i) => P.reply(q, i % 2 === 0)), HOW.choice, two), ex('答えを書く', 'answer', take(4, ask).map((q, i) => P.answer(q, i % 2 === 1)), '［　］に合わせて、質問に英語で答えましょう。')] },
+        { skills: [15, 16], h: '疑問文を読もう・書こう', aim: 'たずねる文を読み、自分でも書きます。', body: [['steps', '「あなたは英語を勉強しますか。」を英語にしよう。', [['たずねている？', '「〜か」 → Do で始める'], ['だれの話？', '「あなた」 → you'], ['動詞は？', '「勉強する」 → study'], ['何を？', '「英語を」 → English。最後は ?']], 'Do you study English?'], ex('日本語に直す', 'toJa', take(2, ask).map(P.toJa)), ex('並べる', 'order', take(1, ask).map(P.order), H.oq), ex('自分の力で書く', 'free', take(3, ask).map(P.free))] },
+        { skills: [3, 4, 10, 13], h: 'まちがえやすいところ', aim: 'なぜまちがいなのかを、自分の言葉で言えるようにします。', body: [['wrong', [['I am play tennis.', 'I play tennis.', '動詞は play の1つだけです。am は入れません。'], ['I curry eat.', 'I eat curry.', '日本語の順番のままです。動詞を主語のすぐ後ろに置きます。'], ['I not watch TV.', 'I do not watch TV.', 'not だけでは作れません。動詞の前に do not を置きます。'], ['Are you drink milk?', 'Do you drink milk?', '動詞が drink（一般動詞）なので、Do で始めます。']]], ex('まちがいを直す', 'fix', shuffle([['be', take(1, aff.filter(q => q.v !== 'like'))[0]], ['order', take(1, aff)[0]], ['not', take(1, neg)[0]], ['are', take(1, ask)[0]], ['be', take(1, aff.filter(q => q.v === 'like'))[0]]], r).map(([k, q]) => P.fix(q, k)))] },
+        { skills: [17], h: 'プラスα：短い形 don’t', aim: '会話でよく使う、短い言い方を知ります。', body: [['text', ['do not は、くっつけて **don’t（ドウント）** と短く言うことがよくあります。とばした o の代わりに **’（アポストロフィ）** を付けます。', '**do not と書ければ、この単元は合格です。** ここは、時間があるときに取り組みましょう。']], ['html', `<table class="l-tb"><thead><tr><th>もとの形</th><th>短い形</th></tr></thead><tbody>${[['I do not like milk.', "I don't like milk."], ['No, I do not.', "No, I don't."]].map(x => `<tr><td lang="en">${x[0]}</td><td lang="en">${x[1]}</td></tr>`).join('')}</tbody></table>`], ['point', 'Yes, I do. は短くしません。'], ex('短い形に直す', 'short', take(5, neg).map(P.short))] },
+      ];
+      const one = src => take(1, src)[0], I = a => a.filter(q => q.s === 'I'), Y = a => a.filter(q => q.s === 'You');
+      m.test = [ex('選ぶ', 'choice', [P.kind(one(aff)), P.start(e1), P.reply(e2, true)]), ex('穴埋め', 'fill', [P.fill(one(aff)), P.fill(one(neg))]), ex('並べる', 'order', [P.order(one(aff)), P.order(one(neg))]), ex('日本語に直す', 'toJa', [P.toJa(one(neg)), P.toJa(one(ask))]), ex('自分の力で書く', 'free', [P.free(one(I(aff))), P.free(one(Y(neg))), P.free(one(ask))])];
+      return m;
+    },
+    pass: 10,
+    guide: {
+      goal: ['I / You を主語にして「〜します」「〜しません」「〜しますか」の文を、ヒントなしで書ける。', 'Do you 〜? に Yes, I do. / No, I do not. で答えられる。', '「どうして am を入れないの？」に「動詞は1つだから」と答えられる。'],
+      before: ['am / are の文（I am busy. / I am not busy.）が書ける。まだなら、be動詞の am / are の超基礎を先に行う。', '1ページ目の動詞6語を、声に出して読める。意味は全部覚えていなくてよい。'],
+      talk: [['語順', '「だれが、どうする、何を。英語は『どうする』が2番目だよ。」'], ['be動詞', '「動詞は1つだけ。play があるから、am の出番はないよ。」'], ['「好きです」', '「『です』があっても am じゃないよ。like だけで『好きだ』だよ。」'], ['否定文', '「動詞をさがして、その前に do not を入れよう。」'], ['疑問文', '「文はそのまま。前に Do を置いて、最後を ? にするだけ。」']],
+      ask: [['この文の動詞はどれ？ いくつある？', '動詞は1つだと分かっているか'], ['「テニスを」は、どこに置く？', '動詞の後ろに置けるか'], ['「飲みません」なら、何を足す？ どこに？', 'do not の位置'], ['Are と Do、どちらで始める？ どうして？', '動詞を見て決めているか']],
+      miss: [['I am play tennis. / I am like music.', '1つの文に動詞は1つ', [4]], ['I tennis play.', '英語の語順', [3, 6]], ['I not play tennis. / I am not play tennis.', 'do not の作り方と位置', [10]], ['Are you like music?', '一般動詞の疑問文は Do', [13]], ['Do you 〜? に Yes, I am. と答える', '答え方', [14]], ['否定文を「〜します」と訳す', 'do not の意味', [9, 11]]],
+      time: '1回45分なら4回が目安です（① 準備〜「文を作ろう」、② 意味〜「自分で書こう」、③ 否定文、④ 疑問文と答え方、まちがい直し）。確認テストは、次の回の最初に行うと定着が分かります。',
+      next: ['確認テストが10問以上正解、しかも「自分の力で書く」が3問中2問以上正解 → 標準の冊子の「4 「何を」「いつ」をたずねる」へ進む。', '9問以下 → まちがえた問題の「もどるページ」だけをやり直し、冊子番号を変えて確認テストをもう一度行う。', 'am / are を入れるまちがいが続く → 「be動詞の文と、どうちがう？」のページにもどり、文の動詞に下線を引いてから書く。'],
+    },
+  },
 };
 
 function markup(unit, seed, part = 'all') {
@@ -102,7 +175,7 @@ function markup(unit, seed, part = 'all') {
   const list = (x, from = 1) => `<div class="l-ex"><h3>${x.ex}</h3><p class="l-how">${x.how}</p><ol class="l-q ${x.cls}">${x.items.map((q, i) => `<li data-type="${q.type}" data-en="${esc(q.en)}"><span class="l-n">(${i + from})</span><div>${q.html}</div></li>`).join('')}</ol></div>`;
   const block = b => Array.isArray(b) ? BLOCK[b[0]](...b.slice(1)) : list(b);
   const cover = page(`<header class="l-top"><p>中${u.grade}　英語をはじめから　超基礎</p><h1>${esc(d.title)}</h1><p class="l-lead">${esc(d.lead)}</p><p class="l-name">氏名<i></i>日付<i></i></p></header>
-    <h3>この冊子の進み方</h3><ol class="l-goals l-map">${m.pages.map((p, i) => `<li><b>${i + 1}</b><span>${esc(p.h)}<small>${esc(p.aim)}</small></span><i></i></li>`).join('')}<li><b>${m.pages.length + 1}</b><span>確認テスト<small>何ができるようになったかを確かめます。</small></span><i></i></li></ol>
+    <h3>この冊子の進み方</h3><ol class="l-goals l-map${m.pages.length > 13 ? ' l-slim' : ''}">${m.pages.map((p, i) => `<li><b>${i + 1}</b><span>${esc(p.h)}<small>${esc(p.aim)}</small></span><i></i></li>`).join('')}<li><b>${m.pages.length + 1}</b><span>確認テスト<small>何ができるようになったかを確かめます。</small></span><i></i></li></ol>
     <p class="l-tip">左の数字はページです。1日に全部やらなくてかまいません。終わったら、右の□に✓を付けましょう。</p><p class="l-tip">${esc(d.note)}</p>`, 'cover');
   const body = m.pages.map((p, i) => page(`<header class="l-h"><span>${i + 1}</span><h2>${esc(p.h)}</h2></header><p class="l-aim"><b>めあて</b>${esc(p.aim)}</p>${p.body.map(block).join('')}`, 'step'));
   let n = 1; const flat = m.test.flatMap(x => x.items), rows = m.test.map(x => { const h = list(x, n); n += x.items.length; return h; });
