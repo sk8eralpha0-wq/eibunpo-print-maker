@@ -57,10 +57,12 @@
 
  let family;
  const source = q => {   // 誤答のもとになる4択問題（同じ題材で、同じ文のもの）
-  if (q.type === 'rewrite' || q.type === 'composition') return null;
+  if (q.type === 'composition') return null;
   if (q.type === 'choice_inline' || q.type === 'word_form') return q.choices?.length && q.prompt?.includes('(　　　)') ? q : null;
   if (!family) family = new Map(window.GRAMMAR_DATA.questions.filter(x => x.type === 'choice_inline').map(x => [x.family, x]));
-  const s = family.get(q.family); return s && s.en === (q.en || s.en) ? s : null;
+  const s = family.get(q.family);
+  if (q.type === 'rewrite') return s && s.en === q.answers[0] ? s : null;   // 答えが4択と同じ文の書きかえ
+  return s && s.en === (q.en || s.en) ? s : null;
  };
  const sentences = s => String(s || '').split(/(?<=。)/).map(x => x.trim()).filter(Boolean);
  // 誤答例：[{before, word, after, kind:'×'|'△', why}]（多くて max 個。理由がちがうものを先に選ぶ）
@@ -68,6 +70,7 @@
   const s = source(q); if (!s) return [];
   const right = new Set([...s.answers, s.target].map(x => String(x).toLowerCase())), said = new Set(sentences(s.explanation)), [before, after] = s.prompt.split('(　　　)');
   const all = s.choices.filter(w => !right.has(w.toLowerCase())).map(word => ({ before, word, after, kind: mismatchOnly(s, word) ? '△' : '×', why: sentences(s.choiceNotes?.[word]).find(x => !said.has(x)) || '' }));
+  if (q.type === 'rewrite') { const same = x => x.toLowerCase().replace(/[^a-z0-9']+/g, ' ').trim(), ok = new Set([q.en, ...q.answers].map(same)); for (let i = all.length - 1; i >= 0; i--) if (all[i].kind === '△' || /日本語/.test(all[i].why) || ok.has(same(before + all[i].word + after))) all.splice(i, 1); }   // 日本語のない問題なので、文法のまちがいだけ
   const like = w => w.kind === '△' || near(w.word.toLowerCase(), String(s.target).toLowerCase()) || KIN.some(g => g.has(head(w.word)) && g.has(head(s.target)));   // 形の近いまちがいを先に
   all.sort((x, y) => like(y) - like(x));
   const seen = new Set(), first = [], rest = [];
