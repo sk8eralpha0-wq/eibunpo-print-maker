@@ -3,6 +3,11 @@
 (() => {
 'use strict';
 const { esc, en, staff, rng, shuffle, mixed } = window.LESSON.kit, { HOW, picker, sides, line, gap, gapS } = window.LESSON.deep.kit;
+// どの冊子でも使う説明
+const KANA = 'カタカナは目安です。先生のあとに続けて、声に出して読みましょう。', BACK = '忘れたら、いつでもこのページにもどってかまいません。';
+const LATER = '**長い形で書ければ、この単元は合格です。** ここは、時間があるときに取り組みましょう。', WHY = 'なぜまちがいなのかを、自分の言葉で言えるようにします。';
+const RETRY = '9問以下 → まちがえた問題の「もどるページ」だけをやり直し、冊子番号を変えて確認テストをもう一度行う。';
+window.LESSON.deep.say = { KANA, BACK, LATER, WHY, RETRY };
 window.LESSON.deep.tools = (seed, same) => {
   const r = rng(seed), side = sides(r), take = picker(r, same), flow = q => q.toks.join(' → ') + (q.q ? '。最後は ?' : '') + (q.alt ? `（${q.alt} でも正しい）` : '');
   const s = (toks, ja, x = {}) => { const e = toks.join(' ') + (x.q ? '?' : '.'); return { toks, ja, en: e, key: e, ...x }; };
