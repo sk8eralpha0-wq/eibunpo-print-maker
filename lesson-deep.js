@@ -195,5 +195,5 @@ function markup(unit, seed, part = 'all') {
   const items = [...m.pages.flatMap(p => p.body.filter(b => !Array.isArray(b))), ...m.test].flatMap(x => x.items);
   return { html, pages: { teach: 0, drill: 0, test: 2, body: m.pages.length + 3, guide: 2 }, book: { deep: true, count: items.length, over: 0, set: { vocab: 0 }, items, skills: d.skills, at }, words: [] };
 }
-window.LESSON.deep = { has: id => !!DEEP[id], markup, data: DEEP };
+window.LESSON.deep = { has: id => !!DEEP[id], markup, data: DEEP, kit: { HOW, picker, sides, line, gap, gapS } };
 })();
