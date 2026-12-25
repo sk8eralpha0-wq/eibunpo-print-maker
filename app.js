@@ -49,10 +49,16 @@ function wordGrade(q){
  gradeMemo.set(q.id,g);return g;}
 // 穴埋めの語数（2026-12-25）：S.blanks が1か2なら、空欄がその数の穴埋めだけを使う（短縮形は1語）。ほかの形式には関係しない
 const blanksOk=(q,n=S.blanks)=>!n||q.type!=='fill_blank'||blankWords(q).length===n;
+// 出題する単元（2026-12-26、つまずきから・対策プリント）：'' はすべて、'only:単元,単元' はその単元だけ、'upto:単元' はその単元まで。
+// 英文がもっと後の単元の文法を使う問題（beyond）も、範囲の最後の単元より後なら使わない
+const SCOPES=new Map();
+function scopeOk(q,s=S.scope){if(!s)return true;
+ if(!SCOPES.has(s)){const ids=s.slice(5).split(',');SCOPES.set(s,{only:s.startsWith('only:')?new Set(ids):null,max:Math.max(...ids.map(id=>UNIT_POS.get(id)??-1))});}
+ const {only,max}=SCOPES.get(s);return (only?only.has(q.unit):(UNIT_POS.get(q.unit)??Infinity)<=max)&&(!q.beyond||(UNIT_POS.get(q.beyond)??Infinity)<=max);}
 const wordsOk=q=>!S.wordMax||wordGrade(q)<=S.wordMax;
 function stumbleBase(ignoreUnit=false){
  const mask=S.axes.reduce((m,a)=>m|AXIS_BIT[a],0);
- return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.gradeMax&&q.grade>S.gradeMax)return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
+ return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.gradeMax&&q.grade>S.gradeMax||!scopeOk(q))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
 }
 function availablePool(){
  if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>tagsOf(q).some(t=>want.has(t)));}
@@ -281,7 +287,7 @@ function applyGoal(goal){
  if(S.grade!=='forms')S.grammarGrade=S.grade;
  if(goal==='entrance'){S.grammarUnits=[...S.units];S.grammarTypes=[...S.types];}
  if(S.goal==='stumble'){S.types=S.stumbleSavedTypes||S.types;S.collection='all';}
- S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';S.wordMax=0;S.blanks=0;
+ S.goal=goal;S.custom=false;S.shape='all';S.point='all';S.level='all';S.wordMax=0;S.blanks=0;S.scope='';
  if(goal==='stumble'){if(S.grade==='forms'||S.grade==='all')S.grade=S.grammarGrade||1;S.stumbleSavedTypes=[...S.types];S.stumbleSavedCollection=S.collection;S.types=D.types.filter(t=>t.id!=='word_form').map(t=>t.id);S.collection='all';S.quizMode='practice';S.order='format';S.count=10;return;}
  if(goal==='entrance'){S.grade='all';S.units=D.units.map(u=>u.id);S.types=['choice_inline','reorder_extra'];S.count=10;S.quizMode='test';S.order='format';return;}
  if(goal==='forms'){S.grade='forms';S.quizMode='practice';S.order='mixed';return;}
@@ -609,5 +615,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,oneMin,blanksOk,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,oneMin,blanksOk,scopeOk,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();
