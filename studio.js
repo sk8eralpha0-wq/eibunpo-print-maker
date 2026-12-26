@@ -24,7 +24,7 @@ const unitById = id => D.units.find(u => u.id === id);
 const unitLabel = u => `中${u.grade}・${u.title}`;
 
 const st = {
-  view: 'stumble',            // stumble | range（単元・テスト範囲） | presets | history | review
+  view: 'lesson',             // はじめの画面は解説（2026-12-26）。lesson（単元の解説・基本練習） | range（単元・テスト範囲） | stumble | mark | presets | history | review
   pane: 'pick',               // 真ん中の列：pick（内容を選ぶ）| paper（プリントを見る）
   grade: 'all', stumbles: [], query: '', browse: 'grammar',
   rangeGrade: 1, range: [],   // 単元を1つ選べば単元練習、いくつか選べば範囲のテスト（2026-12-18 に「単元から」と「範囲から」を1つにした）
