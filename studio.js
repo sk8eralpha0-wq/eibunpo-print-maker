@@ -227,10 +227,10 @@ function render() {
   const toolsOpen = st.toolsOpen || st.view === 'review';
   root.innerHTML = `<aside class="st-nav" aria-label="メニュー">
     <div class="st-brand"><span class="st-mark" aria-hidden="true"></span><div><b>総合文法</b><small>プリント作成</small></div></div>
-    <div class="st-nav-label">プリントを作る</div>
-    ${navButton('stumble', 'つまずきから')}${navButton('range', '単元・テスト範囲から')}
     <div class="st-nav-label">はじめて習う</div>
     ${navButton('lesson', '単元の解説・基本練習')}
+    <div class="st-nav-label">プリントを作る</div>
+    ${navButton('range', '単元・テスト範囲から')}${navButton('stumble', 'つまずきから')}
     <div class="st-nav-label">採点</div>
     ${navButton('mark', '採点・対策プリント')}
     <div class="st-nav-label">記録</div>
