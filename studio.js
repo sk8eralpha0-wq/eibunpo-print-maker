@@ -57,6 +57,7 @@ const st = {
   sets: 1,                    // 同じ条件で、問題のちがうプリントを何種類作るか（2026-12-24）
   variants: null, vi: 0,      // 2種類以上のときの [{items, plan, undo}] と、いま見ている番号
   perQ: 60,                   // 解く時間の目安に使う、1問あたりの秒（このブラウザに覚える）
+  find: '', findOpen: false,  // 生徒の英文から探す（画面を閉じると消える。どこにも残さない）
   setOpen: {},                // 右の設定で開いているまとまり {detail, print}（このブラウザに覚える）
   resetUndo: null,            // 「最初に戻す」を取り消すための、戻す前の設定
   fixed: false,               // 記録から開いたプリント（条件を変えるまで作り直さない）
@@ -318,8 +319,19 @@ function stumbleMain() {
   return head('つまずきから作る', '答案で見つけたつまずきを選んでください（いくつでも選べます）。') +
     `<div class="st-sticky">${st.stumbles.length ? `<div class="st-picked"><span class="st-picked-label">選んだつまずき</span>${st.stumbles.map(t => `<button class="st-chip" data-st-unpick="${t}" aria-label="${esc(GE.tagName(t))}を外す">${esc(GE.tagName(t))}<span aria-hidden="true">×</span></button>`).join('')}<button class="st-link" id="st-clear">すべて外す</button></div>` : '<div class="st-picked st-picked-none">まだ選んでいません（下の一覧から選べます）</div>'}
     <div class="st-search"><input id="st-query" type="search" value="${esc(st.query)}" placeholder="受け身、三単現、関係代名詞、because など" aria-label="つまずきを探す" autocomplete="off"></div></div>
+    <details class="st-find" id="st-find" ${st.findOpen ? 'open' : ''}><summary>生徒が書いた英文から探す</summary><div class="st-find-body"><label for="st-find-text">まちがえた英文を、そのまま入れてください</label><div class="st-find-in"><input id="st-find-text" type="text" value="${esc(st.find)}" maxlength="200" placeholder="例：Does he plays tennis?" lang="en" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="st-plain" id="st-find-go">探す</button></div><div id="st-find-out" aria-live="polite">${findResult()}</div></div></details>
     <div class="st-filters">${gradeTabs(st.grade, 'data-st-grade')}<div class="st-seg" role="group" aria-label="並べ方"><button class="${st.browse === 'grammar' ? 'on' : ''}" data-st-browse="grammar">文法ごと</button><button class="${st.browse === 'book' ? 'on' : ''}" data-st-browse="book">教科書の単元ごと</button></div></div>
     <div id="st-list" class="st-list">${stumbleList()}</div>`;
+}
+// 生徒の英文から、合いそうなつまずきを3つまで出す（2026-12-26）。選ぶのは先生。英文は保存も送信もしない
+function findResult() {
+  const text = st.find.trim(); if (!text) return '';
+  if (!/[A-Za-z]/.test(text) || /[ぁ-んァ-ヶ一-龠]/.test(text)) return '<p class="st-meta">英語の文を入れてください。</p>';
+  const { state, list, ja } = window.FIND.check(text);
+  if (state === 'ok') return '<p class="st-meta">このアプリの正しい英文と同じ文です。日本語の意味と合っているかを確かめてください。</p>';
+  if (!list.length) return '<p class="st-meta">まちがいを見つけられませんでした。正しい文か、このしくみでは分からないまちがいです。上の欄に「三単現」「受け身」などの言葉を入れるか、下の一覧から選んでください。</p>';
+  const fix = list[0].fix;
+  return `${ja ? `<p class="st-meta">英文の形だけでは、まちがいと言いきれません。「${esc(ja)}」と書きたかったときの候補です。</p>` : ''}${fix ? `<p class="st-find-fix"><span>直した例</span><b lang="en">${esc(fix)}</b></p>` : ''}<ul class="st-find-list">${list.map((x, i) => { const on = st.stumbles.includes(x.tag); return `<li><button class="st-row ${on ? 'on' : ''}" data-st-find-pick="${x.tag}" aria-pressed="${on}"><span class="st-check" aria-hidden="true"></span><span class="st-row-text">${esc(GE.tagName(x.tag))}<small>${esc(x.why)}</small></span><span class="st-row-n">${i ? '関連' : '有力'}</span></button></li>`; }).join('')}</ul><p class="st-meta">合っているものを選んでください（いくつでも）。英文の形から見当をつけたもので、外れることもあります。</p>`;
 }
 function stumbleList() {
   const c = counts(), stq = GE.searchTargets(st.query), hit = t => GE.tagMatches(t, stq), asked = !!st.query.trim();
@@ -436,6 +448,9 @@ function bindMain() {
   const q = $('#st-query'); let timer;
   if (q) q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { st.query = q.value; $('#st-list').innerHTML = stumbleList(); bindList(); }, 200); };
   bindList();
+  $('#st-find')?.addEventListener('toggle', e => { st.findOpen = e.target.open; });
+  const ft = $('#st-find-text'), pickFound = () => $('#st-find-out').querySelectorAll('[data-st-find-pick]').forEach(b => b.onclick = () => { toggle(st.stumbles, b.dataset.stFindPick); st.avoid = null; const y = $('#st-main').scrollTop, w = scrollY; renderMain(); $('#st-main').scrollTop = y; window.scrollTo(0, w); $(`[data-st-find-pick="${b.dataset.stFindPick}"]`)?.focus({ preventScroll: true }); rebuild(); });
+  if (ft) { const go = () => { st.find = ft.value; $('#st-find-out').innerHTML = findResult(); pickFound(); }; $('#st-find-go').onclick = go; ft.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } }; pickFound(); }
   m.querySelectorAll('[data-st-go]').forEach(b => b.onclick = () => switchView(b.dataset.stGo));
   m.querySelectorAll('[data-st-open-preset]').forEach(b => b.onclick = () => openPreset(st.presets[Number(b.dataset.stOpenPreset)]));
   m.querySelectorAll('[data-st-del-preset]').forEach(b => b.onclick = () => deletePreset(st.presets[Number(b.dataset.stDelPreset)]));
@@ -453,8 +468,8 @@ function bindList() {
 function toggle(a, v) { const i = a.indexOf(v); if (i < 0) a.push(v); else a.splice(i, 1); }
 
 // ---------- right column: settings for the print（2026-12-18：設定はここに1か所にまとめる）
-const OUTPUTS = [['both', '問題と解答・解説'], ['both_brief', '問題と解答・簡単な解説（生徒用）'], ['both_teacher', '問題と解答・講師用の解説'], ['both_plain', '問題と解答（解説なし）'], ['questions', '問題のみ'], ['answers_plain', '解答のみ（解説なし）'], ['answers', '解答・解説のみ'], ['answers_teacher', '解答・講師用の解説のみ']];
-const PARTS = [['both', '問題と解答'], ['questions', '問題のみ'], ['answers', '解答のみ']];   // 印刷するもの。解説の付け方は「印刷の詳細」の「内容」で選ぶ（2026-12-25）
+const PARTS = [['both', '問題と解答'], ['questions', '問題のみ'], ['answers', '解答のみ']];   // 印刷するもの。解説の付け方は NOTES
+const NOTES = { both: [['both', 'くわしい解説'], ['both_brief', '簡単な解説（生徒用）'], ['both_teacher', '講師用の解説'], ['both_plain', 'なし（答えだけ）']], answers: [['answers_plain', 'なし（答えだけ）'], ['answers', 'くわしい解説'], ['answers_teacher', '講師用の解説']] };   // 「印刷するもの」のすぐ下で選ぶ、解説の付け方（2026-12-26）
 const partOf = () => st.output.split('_')[0];
 const BLANKS = [[0, 'すべて'], [1, '1語'], [2, '2語']];
 const LEVELS = [['all', 'すべて'], ['basic', '基本'], ['standard', '標準（やや難）']];
@@ -565,8 +580,8 @@ function drawSettings() {
   if (st.avoid) notes.push(`<p class="st-meta st-avoid">${esc(st.avoid.label)}の問題を除いています <button class="st-link" id="st-avoid-off">除かない</button></p>`);
   if (st.fixed) notes.push(`<p class="st-meta">記録から開いた、前回と同じプリントです。条件を変えると作り直します。</p>`);
   const typeNames = types.map(id => D.types.find(t => t.id === id)?.label), prints = recentPrints();
-  const sum = { detail: `${typeNames.length > 1 ? `${typeNames.length}形式` : typeNames[0] || '形式なし'}${st.blanks && types.includes('fill_blank') ? `・穴埋め${st.blanks}語` : ''}・${stepOn ? 'ステップアップ' : order === 'mixed' ? '混ぜる' : '形式ごと'}${st.sets > 1 ? `・${st.sets}種類` : ''}${st.avoidRecent ? '・前の問題を除く' : ''}`,
-    print: `${st.paper}・${OUTPUTS.find(o => o[0] === st.output)[1]}${fitting() ? '・1枚に収める' : ''}${st.printTitle.trim() ? '・題名あり' : ''}` };
+  const sum = { detail: `${typeNames.length > 1 ? `${typeNames.length}形式` : typeNames[0] || '形式なし'}${st.blanks && types.includes('fill_blank') ? `・穴埋め${st.blanks}語` : ''}・${stepOn ? 'ステップアップ' : order === 'mixed' ? '混ぜる' : '形式ごと'}${st.sets > 1 ? `・${st.sets}種類` : ''}${st.scope && st.view === 'stumble' ? '・単元をしぼる' : ''}${st.view === 'range' && st.range.length > 1 && st.range.some(id => (st.weights[id] || 1) !== 1) ? '・割合を変更' : ''}${st.avoidRecent ? '・前の問題を除く' : ''}`,
+    print: `${st.paper}・${GE.S.layout === 'card' ? 'カード' : 'ドリル'}${st.textSize === 'large' ? '・文字大きめ' : ''}${st.answerSpace === 'wide' ? '・解答欄広め' : ''}${st.mark ? '' : '・QRなし'}${fitting() ? '・1枚に収める' : ''}${st.printTitle.trim() ? '・題名あり' : ''}` };
   const titleOld = ok && !!st.printTitle.trim() && !st.titleAuto && st.titleFor !== selectionKey() && st.printTitle.trim() !== suggestTitle();
   const need = { detail: custom || !types.length, print: titleOld };   // 直すところが中にあるときは、たたんだままにしない
   const group = (id, name, body) => { const open = need[id] || !!st.setOpen[id]; return `<details class="st-set-group" data-st-set="${id}" ${open ? 'open' : ''}><summary><b>${name}</b><small>${esc(sum[id])}</small></summary><div class="st-set-body">${body}</div></details>`; };
@@ -576,14 +591,13 @@ function drawSettings() {
     ${notes.join('')}
     <section class="st-set-sec"><h3>作成目的</h3><select id="st-purpose" aria-label="作成目的">${purposeOf() ? '' : '<option value="" selected>自分で選ぶ</option>'}${PURPOSES.map(([v, l, , , d]) => `<option value="${v}" ${purposeOf() === v ? 'selected' : ''}>${l}（${d}）</option>`).join('')}</select></section>
     <section class="st-set-sec"><h3>${stepOn ? '1段の問題数' : '問題数'}</h3>${countSeg}${(ok ? n : !stepOn) ? `<div class="st-time"><span>解く時間の目安 <b>約${Math.max(1, Math.round((ok ? n : custom ? customTotal() : st.count) * st.perQ / 60))}分</b>${st.variants ? '（1種類）' : ''}</span><label>1問<select id="st-per-q" aria-label="1問あたりの時間">${PERS.map(([v, l]) => `<option value="${v}" ${st.perQ === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : ''}</section>
-    ${ok ? unitWeights() : ''}
     ${stepOn ? `<section class="st-set-sec"><h3>最後に「確かめる」を付ける</h3><div class="st-seg st-step-check" role="group" aria-label="確かめるの問題数">${CHECK_COUNTS.map(([v, l]) => `<button class="${st.stepCheck === v ? 'on' : ''}" data-st-step-check="${v}" aria-pressed="${st.stepCheck === v}">${l}</button>`).join('')}</div><p class="st-meta">ここまでの段に出ていない文で、本当に分かったかを確かめます。</p></section>` : ''}
     <section class="st-set-sec"><h3>難易度</h3><div class="st-seg st-level" role="group" aria-label="難易度">${LEVELS.map(([v, l]) => `<button class="${(st.level || 'all') === v ? 'on' : ''}" data-st-level="${v}" aria-pressed="${(st.level || 'all') === v}" ${v !== 'all' && st.level !== v && !availLevel(v) ? 'disabled title="この範囲・形式には、この難易度の問題がありません"' : ''}>${l}</button>`).join('')}</div>${ok && LEVELS.some(([v]) => !availLevel(v)) ? `<p class="st-meta st-level-none">${LEVELS.filter(([v]) => !availLevel(v)).map(([, l]) => `「${l}」`).join('')}の問題は、この範囲・形式にはありません。</p>` : ''}</section>
     <section class="st-set-sec"><h3>単語のやさしさ</h3><div class="st-seg st-level st-word-max" role="group" aria-label="単語のやさしさ">${WORD_MAX.map(([v, l]) => `<button class="${st.wordMax === v ? 'on' : ''}" data-st-word-max="${v}" aria-pressed="${st.wordMax === v}" ${v && st.wordMax !== v && availWords(v) === 0 ? 'disabled title="この範囲・形式・難易度には、この単語だけの問題がありません"' : ''}>${l}</button>`).join('')}</div>${st.wordMax ? `<p class="st-meta">${WORD_NOTE[st.wordMax]}${ok ? `使える英文は${availWords(st.wordMax)}文（すべてなら${availWords(0)}文）。` : ''}</p><details class="st-basis"><summary>学年の分け方</summary><ul><li>英単語テストの単語帳（3420語）の学年を使っています。難しさの目安で、教科書や学習指導要領の配当とは同じではありません。</li><li><span lang="en">went</span> や <span lang="en">books</span> は、もとの <span lang="en">go</span>・<span lang="en">book</span> の学年で数えます。</li><li>単語帳にない語は、いちばん難しい語とみなし、しぼったときは出しません。</li><li><span lang="en">because</span>・<span lang="en">than</span> など文法といっしょに習う語と、人や場所の名前は、どの学年でも出ます。</li></ul></details>` : ''}</section>
-    ${st.view === 'stumble' ? `<section class="st-set-sec"><h3>出題する単元</h3><select id="st-scope" aria-label="出題する単元"><option value="">すべての単元</option>${st.scope.startsWith('only:') ? `<option value="${esc(st.scope)}" selected>${scopeName()}</option>` : ''}${[1, 2, 3].map(g => `<optgroup label="中${g}">${D.units.filter(u => u.grade === g).map(u => `<option value="upto:${u.id}" ${st.scope === 'upto:' + u.id ? 'selected' : ''}>${esc(u.title)} まで</option>`).join('')}</optgroup>`).join('')}</select>${st.scope ? `<p class="st-meta">${st.scope.startsWith('only:') ? `使う単元：${esc(scopeUnits().map(unitLabel).join('、'))}` : 'この単元より後で習う文法の問題は出しません。'}</p>` : ''}</section>` : ''}
-    <section class="st-set-sec"><h3>単語リスト</h3><div class="st-seg st-words" role="group" aria-label="単語リスト">${[[false, '付けない'], [true, '別の紙に付ける']].map(([v, l]) => `<button class="${st.words === v ? 'on' : ''}" data-st-words="${v ? 1 : ''}" aria-pressed="${st.words === v}">${l}</button>`).join('')}</div>${st.words ? `<p class="st-meta">${st.output.startsWith('answers') ? '内容が解答だけのときは付きません。' : 'このプリントに出る単語の意味を、問題のあとの紙にまとめます。答えになる語は、答えが分からないように載せません。'}</p>` : ''}</section>
-    <section class="st-set-sec"><h3>印刷するもの</h3><div class="st-seg st-part" role="group" aria-label="印刷するもの">${PARTS.map(([v, l]) => `<button class="${partOf() === v ? 'on' : ''}" data-st-part="${v}" aria-pressed="${partOf() === v}">${l}</button>`).join('')}</div>${partOf() === 'answers' ? `<p class="st-meta">${st.output === 'answers_plain' ? '答えだけを印刷します。解説を付けるときは、下の「印刷の詳細」の「内容」で選べます。' : '解答に解説を付けて印刷します。答えだけにするときは、「解答のみ」をもう一度押してください。'}</p>` : ''}</section>
+    <section class="st-set-sec st-set-paper"><h3>印刷するもの</h3><div class="st-seg st-part" role="group" aria-label="印刷するもの">${PARTS.map(([v, l]) => `<button class="${partOf() === v ? 'on' : ''}" data-st-part="${v}" aria-pressed="${partOf() === v}">${l}</button>`).join('')}</div>${NOTES[partOf()] ? `<label>解説<select id="st-output">${NOTES[partOf()].map(([v, l]) => `<option value="${v}" ${st.output === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}<div class="st-set-row"><span>単語</span><div class="st-seg st-words" role="group" aria-label="単語リスト">${[[false, '付けない'], [true, '意味のリストを付ける']].map(([v, l]) => `<button class="${st.words === v ? 'on' : ''}" data-st-words="${v ? 1 : ''}" aria-pressed="${st.words === v}">${l}</button>`).join('')}</div>${st.words ? `<p class="st-meta">${st.output.startsWith('answers') ? '解答だけを印刷するときは付きません。' : 'このプリントに出る単語の意味を、問題のあとの紙にまとめます。答えになる語は、答えが分からないように載せません。'}</p>` : ''}</div></section>
     ${group('detail', '出題の詳細', `
+    ${st.view === 'stumble' ? `<section class="st-set-sec"><h3>出題する単元</h3><select id="st-scope" aria-label="出題する単元"><option value="">すべての単元</option>${st.scope.startsWith('only:') ? `<option value="${esc(st.scope)}" selected>${scopeName()}</option>` : ''}${[1, 2, 3].map(g => `<optgroup label="中${g}">${D.units.filter(u => u.grade === g).map(u => `<option value="upto:${u.id}" ${st.scope === 'upto:' + u.id ? 'selected' : ''}>${esc(u.title)} まで</option>`).join('')}</optgroup>`).join('')}</select>${st.scope ? `<p class="st-meta">${st.scope.startsWith('only:') ? `使う単元：${esc(scopeUnits().map(unitLabel).join('、'))}` : 'この単元より後で習う文法の問題は出しません。'}</p>` : ''}</section>` : ''}
+    ${ok ? unitWeights() : ''}
     <section class="st-set-sec"><h3>問題形式${custom ? `<span class="st-type-total">計${customTotal()}問</span>` : ''}<span class="st-type-all"><button class="st-link" id="st-types-all">すべて</button><button class="st-link" id="st-types-none">すべて外す</button></span></h3><div class="st-types">${typeRows}</div></section>
     ${ok && st.view === 'stumble' && st.stumbles.length > 1 ? `<section class="st-set-sec"><h3>つまずきごとの割合</h3><div class="st-weights">${st.stumbles.map(t => `<div class="st-weight"><span title="${esc(GE.tagName(t))}">${esc(GE.tagName(t))}</span><select data-st-weight="${t}" aria-label="${esc(GE.tagName(t))}の割合">${WEIGHTS.map(([v, l]) => `<option value="${v}" ${(st.weights[t] || 1) === v ? 'selected' : ''}>${l}</option>`).join('')}</select><b>${plan?.perTag?.[t] ?? 0}問</b></div>`).join('')}</div></section>` : ''}
     <section class="st-set-sec"><h3>出題順</h3><select id="st-order" aria-label="出題順">${ORDERS.map(([v, l]) => `<option value="${v}" ${order === v ? 'selected' : ''}>${l}</option>`).join('')}</select></section>
@@ -592,7 +606,6 @@ function drawSettings() {
     ${group('print', '印刷の詳細', `<section class="st-set-sec st-set-paper">
       <label class="st-title-field">題名<input id="st-print-title" type="text" maxlength="40" placeholder="空欄なら題名を入れません" value="${esc(st.printTitle)}"></label>
       ${ok && !st.printTitle.trim() ? `<button class="st-link st-title-suggest" id="st-title-suggest">「${esc(suggestTitle())}」を入れる</button>` : titleOld ? `<p class="st-title-old">範囲を変える前に入れた題名です。<button class="st-link st-title-suggest" id="st-title-suggest">「${esc(suggestTitle())}」に替える</button></p>` : ''}
-      <label>内容<select id="st-output">${OUTPUTS.map(([v, l]) => `<option value="${v}" ${st.output === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>用紙<select id="st-paper"><option ${st.paper === 'A4' ? 'selected' : ''}>A4</option><option ${st.paper === 'B5' ? 'selected' : ''}>B5</option><option value="B4" ${st.paper === 'B4' ? 'selected' : ''}>B4（A4を2枚並べる）</option></select></label>
       ${st.paper === 'B4' ? `<p class="st-meta">横向きのB4に、A4のプリントを左右に2枚ずつ並べます。解答は別の紙になります。</p>` : ''}
       <label>形<select id="st-layout"><option value="drill" ${GE.S.layout === 'drill' ? 'selected' : ''}>ドリル（大問ごと）</option><option value="card" ${GE.S.layout === 'card' ? 'selected' : ''}>カード（1問ずつ）</option></select></label>
@@ -648,7 +661,7 @@ function bindSettings() {
   p.querySelectorAll('[data-st-words]').forEach(b => b.onclick = () => { st.words = !!b.dataset.stWords; look(); });
   p.querySelectorAll('[data-st-part]').forEach(b => b.onclick = () => { const v = b.dataset.stPart; if (v === 'answers') st.output = 'answers_plain'; else if (partOf() !== v) st.output = v; look(); });
   p.querySelectorAll('[data-st-blanks]').forEach(b => b.onclick = () => { st.blanks = Number(b.dataset.stBlanks); countCache.key = ''; if (st.view === 'stumble') renderMain(); rebuild(); });
-  $('#st-output').onchange = e => { st.output = e.target.value; look(); };
+  if ($('#st-output')) $('#st-output').onchange = e => { st.output = e.target.value; look(); };
   $('#st-mark-qr').onchange = e => { st.mark = !!e.target.value; refit(); };
   $('#st-text-size').onchange = e => { st.textSize = e.target.value; refit(); };
   $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; refit(); };
@@ -1034,9 +1047,11 @@ function markLevel(m) {   // 採点したプリントの単元と、いちばん
 function markLessons(m) {   // まちがえた問題の単元（多い順に3つまで）を、超基礎の冊子でやり直す。土台になる単元も出す
   const c = new Map(); for (const i of m.wrong) { const u = Q.get(m.items[i].qid).unit; if (window.LESSON.deep.has(u)) c.set(u, (c.get(u) || 0) + 1); }
   const list = [...c].sort((a, b) => b[1] - a[1]).slice(0, 3); if (!list.length) return '';
-  return `<h2 class="st-mk-h2">解説からやり直す</h2><p class="st-meta">問題を解き直しても直らないときは、その単元の超基礎の冊子で、はじめから教え直します。</p><div class="st-mk-les">${list.map(([u, n]) => { const b = window.LESSON.deep.base[u]; return `<div><button class="st-plain" data-st-mk-lesson="${u}">${esc(unitLabel(unitById(u)))}<small>${n}問まちがい</small></button>${b ? `<button class="st-link" data-st-mk-lesson="${b}">それでもむずかしいとき：${esc(unitLabel(unitById(b)))}</button>` : ''}</div>`; }).join('')}</div>`;
+  const steps = u => window.LESSON.skill.stepsFor(u, [...m.wrong].map(i => m.items[i]).filter(it => Q.get(it.qid).unit === u).map(it => ({ tag: window.MARK.tagOf(it), q: Q.get(it.qid) }))).steps;
+  const main = (u, n) => { const [s, ...rest] = steps(u), l = esc(unitLabel(unitById(u))); return !s ? `<button class="st-plain" data-st-mk-lesson="${u}"><span>${l}</span><small>${n}問まちがい</small></button>` : `<button class="st-plain" data-st-mk-lesson="${u}" data-st-mk-step="${s.step}"><span>${l}　<b>${s.step}回目</b><em>${s.skills.map(esc).join('／')}</em></span><small>${s.n}問まちがい</small></button><div class="st-mk-more">${rest.slice(0, 3).map(x => `<button class="st-link" data-st-mk-lesson="${u}" data-st-mk-step="${x.step}" title="${x.skills.map(esc).join('／')}">${x.step}回目（${x.n}問）</button>`).join('')}<button class="st-link" data-st-mk-lesson="${u}">冊子の全部</button></div>`; };
+  return `<h2 class="st-mk-h2">解説からやり直す</h2><p class="st-meta">問題を解き直しても直らないときは、超基礎の冊子で教え直します。まちがえたところを教える回が、選ばれた状態で開きます。</p><div class="st-mk-les">${list.map(([u, n]) => { const b = window.LESSON.deep.base[u]; return `<div>${main(u, n)}${b ? `<button class="st-link" data-st-mk-lesson="${b}">それでもむずかしいとき：${esc(unitLabel(unitById(b)))}</button>` : ''}</div>`; }).join('')}</div>`;
 }
-function openLesson(id) { st.lesson = id; st.lessonGrade = unitById(id).grade; st.lessonStep = null; st.lessonBack = true; st.view = 'lesson'; lessonSet.deep = true; render(); $('#st-main').scrollTop = 0; window.scrollTo(0, 0); lessonChange({}); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); }
+function openLesson(id, step = 0) { st.lesson = id; st.lessonGrade = unitById(id).grade; st.lessonStep = step ? [id, step] : null; st.lessonBack = true; st.view = 'lesson'; lessonSet.deep = true; render(); $('#st-main').scrollTop = 0; window.scrollTo(0, 0); lessonChange({}); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); }
 function markResult(m, heads) {
   if (!m.wrong.size) return '<p class="st-note">まちがえた問題を選ぶと、ここに対策するつまずきが出ます。</p>';
   const { list, on, sizes, per } = markPlan(m);
@@ -1062,7 +1077,7 @@ function bindMark() {
   $('#st-mk-clear')?.addEventListener('click', () => { m.wrong.clear(); m.off.clear(); m.touched = false; keep(); });
   $('#st-mk-close').onclick = () => { st.mk = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); renderMain(); };
   $('#st-mk-go')?.addEventListener('click', makeFix);
-  box.querySelectorAll('[data-st-mk-lesson]').forEach(b => b.onclick = () => openLesson(b.dataset.stMkLesson));
+  box.querySelectorAll('[data-st-mk-lesson]').forEach(b => b.onclick = () => openLesson(b.dataset.stMkLesson, Number(b.dataset.stMkStep || 0)));
   $('#st-mk-share')?.addEventListener('click', shareMark);
 }
 async function shareMark() {   // 紙に出す端末（パソコンなど）で続きから開くためのリンク。中身は問題の番号と×の印だけ

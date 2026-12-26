@@ -436,6 +436,17 @@ body.studio-on{background:var(--st-bg)!important;margin:0}
 /* 穴埋めの空欄の語数・印刷するもの（2026-12-25） */
 .st-blanks{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px 7px 34px;border-bottom:1px solid var(--st-line);font-size:13px;color:var(--st-muted)}
 .st-blanks .st-seg button{padding:4px 11px;font-size:13px}
+.st-set-row{display:grid;grid-template-columns:3em minmax(0,1fr);align-items:center;gap:8px;font-size:13.5px;color:var(--st-muted)}.st-set-row .st-meta{grid-column:2;margin:0}.st-set-row .st-seg{display:flex}.st-set-row .st-seg button{flex:1;white-space:nowrap;padding-left:4px;padding-right:4px}
+.st-find{background:var(--st-surface);border:1px solid var(--st-line);border-radius:var(--st-radius);margin:12px 0}
+.st-find summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:14.5px;font-weight:600;list-style:none}
+.st-find summary::-webkit-details-marker{display:none}
+.st-find summary::before{content:'';width:6px;height:6px;border-right:2px solid var(--st-faint);border-bottom:2px solid var(--st-faint);transform:rotate(-45deg);flex:none}
+.st-find[open] summary::before{transform:translateY(-2px) rotate(45deg)}
+.st-find-body{padding:2px 14px 14px}.st-find-body>label{display:block;font-size:13.5px;color:var(--st-muted);margin-bottom:6px}
+.st-find-in{display:flex;gap:8px}.st-find-in input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--st-line-strong);border-radius:8px;background:var(--st-surface);color:var(--st-text)}.st-find-in .st-plain{flex:none;min-height:44px;padding:0 18px}
+.st-find-fix{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:14px 0 8px}.st-find-fix span{font-size:13px;color:var(--st-muted)}.st-find-fix b{color:var(--st-text);font-size:16px;font-weight:600}
+.st-find-list{list-style:none;margin:10px 0;padding:0;border:1px solid var(--st-line);border-radius:8px;overflow:hidden}.st-find-list li+li{border-top:1px solid var(--st-line)}.st-find-list .st-row{width:100%;border:0;border-radius:0}.st-find-list small{display:block;font-size:13px;color:var(--st-muted);font-weight:400;margin-top:2px}
+.st-mk-les b{white-space:nowrap}.st-mk-les em{display:block;font-style:normal;font-size:13px;color:var(--st-muted);margin-top:2px}.st-mk-more{display:flex;flex-wrap:wrap;gap:2px 14px}
 .st-part{display:flex}
 .st-part button{flex:1;padding-left:4px;padding-right:4px;white-space:nowrap}
 /* B4 の PDF を作る小さな画面（b4.js） */
