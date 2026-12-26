@@ -20,7 +20,14 @@ const STAG=new Map(SD.tags.map(t=>[t.id,t])),SUNIT=new Map(SD.units.map(u=>[u.id
 const RT=new Map(SD.records.map(([id,tags,mask,rec])=>[id,{tags:tags.map(i=>SD.tags[i].id),mask,recordTag:!!rec}]));
 const AXIS_BIT=Object.fromEntries(SD.axes.map((a,i)=>[a.id,1<<i]));
 const tagsOf=q=>RT.get(q.id)?.tags||[];
-const tagName=id=>STAG.get(id)?.label||id;
+// ---- 文法から選ぶ（2026-12-26）：web/topics.js（app/topics.py）の単元・小分け。S.topicMode のとき、つまずきと同じ選び方で、単元・小分けごとに出題する。
+// 選ぶ番号は、小分けが '4.2'、単元をまるごとが 'u4'。S.topicMix が false なら、その小分けより後で習う文法を使う文は出さない
+const TD=window.TOPICS||{groups:[],families:{},special:{}},TINFO=new Map();
+for(const g of TD.groups)for(const u of g.units){TINFO.set('u'+u.no,{name:u.name,cap:u.cap,unit:u});TINFO.set(u.no+'.0',{name:u.name,cap:u.cap,unit:u});for(const s of u.subs)TINFO.set(s.id,{name:s.name,cap:s.cap,unit:u,sub:s});}
+const topicSubs=q=>{const r=TD.special[q.id]||TD.families[q.family];return r?r.slice(1).filter(id=>S.topicMix||r[0]<=TINFO.get(id).cap):[];};
+const topicsOf=q=>{const subs=topicSubs(q);return subs.length?[...new Set(subs.flatMap(id=>[id,'u'+id.split('.')[0]]))]:[];};
+const groupsOf=q=>S.topicMode?topicsOf(q):tagsOf(q),groupWord=()=>S.topicMode?'文法':'つまずき';
+const tagName=id=>STAG.get(id)?.label||TINFO.get(id)?.name||id;
 // その問題の単元までに習った文法か（中1の1課＝0 … 中3の最後まで。単元より後の形を答えのページに出さないため）
 const UNIT_POS=new Map(D.units.map((u,i)=>[u.id,i])),learned=(q,id)=>!UNIT_POS.has(q.unit)||UNIT_POS.get(q.unit)>=UNIT_POS.get(id);
 const pointName=(q,t)=>{const l=tagName(t);return learned(q,'g1-u05')?l:l.replace(/ \/ (these|those)/g,'').replace('単複・','');};
@@ -58,10 +65,10 @@ function scopeOk(q,s=S.scope){if(!s)return true;
 const wordsOk=q=>!S.wordMax||wordGrade(q)<=S.wordMax;
 function stumbleBase(ignoreUnit=false){
  const mask=S.axes.reduce((m,a)=>m|AXIS_BIT[a],0);
- return D.questions.filter(q=>{if(q.section==='entrance'||!RT.has(q.id))return false;if(S.gradeMax&&q.grade>S.gradeMax||!scopeOk(q))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
+ return D.questions.filter(q=>{if(q.section==='entrance'||(!S.topicMode&&!RT.has(q.id)))return false;if(S.gradeMax&&q.grade>S.gradeMax||!scopeOk(q))return false;if(S.stumbleGrade!=='all'&&q.grade!==S.stumbleGrade)return false;if(!ignoreUnit&&S.stumbleUnit!=='all'&&(q.unit!==S.stumbleUnit||q.beyond))return false;/* 単元をしぼったときは、その単元までに習う文法の問題だけ */if(S.level!=='all'&&q.level!==S.level||!wordsOk(q))return false;if(mask&&!(RT.get(q.id).mask&mask))return false;return true;});
 }
 function availablePool(){
- if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>tagsOf(q).some(t=>want.has(t)));}
+ if(S.goal==='stumble'){const want=new Set(S.stumbles);return stumbleBase().filter(q=>groupsOf(q).some(t=>want.has(t)));}
  let p=S.goal==='entrance'?D.questions.filter(q=>q.section==='entrance'&&(S.entranceKind==='all'||q.sceneKind===S.entranceKind)):S.grade==='forms'?D.questions.filter(q=>q.type==='word_form'&&S.morphs.includes(q.category)&&S.rules.includes(q.ruleId)):D.questions.filter(q=>S.units.includes(q.unit)&&q.section!=='entrance'&&!q.beyond);   // beyond：その単元より後で習う文法を使う問題（app/learned_scope.py）
  if(S.goal==='practice'&&S.grade!=='forms'){if(S.shape!=='all')p=p.filter(q=>q.learningTags?.includes(S.shape));if(S.point!=='all')p=p.filter(q=>q.learningTags?.includes(S.point));}
  if(S.level!=='all')p=p.filter(q=>q.level===S.level);
@@ -100,8 +107,8 @@ function shapeOf(q){
  FORM_SEEN.set(q.family,x);return x;
 }
 function variety(){const n=new Map(),g=k=>n.get(k)||0;return {
- cost:q=>{const x=shapeOf(q);return g('p'+patternOf(q))*2+g('a'+x.all)*3+g('k'+x.kind)+g('e'+x.end);},
- add:q=>{const x=shapeOf(q);for(const k of ['p'+patternOf(q),'a'+x.all,'k'+x.kind,'e'+x.end])n.set(k,g(k)+1);}};}
+ cost:q=>{const x=shapeOf(q);return (S.topicMode?Math.min(...topicSubs(q).map(t=>g('t'+t)+(t.endsWith('.0')?1:0)))*10:0)+g('p'+patternOf(q))*2+g('a'+x.all)*3+g('k'+x.kind)+g('e'+x.end);},
+ add:q=>{const x=shapeOf(q);if(S.topicMode)for(const t of topicSubs(q))n.set('t'+t,g('t'+t)+1);for(const k of ['p'+patternOf(q),'a'+x.all,'k'+x.kind,'e'+x.end])n.set(k,g(k)+1);}};}
 // 並びを、同じ型が続かないように並べなおす（型ごとに順番に1つずつ取る）
 function spread(list,get=x=>x){const b=new Map();for(const x of list){const k=patternOf(get(x));if(!b.has(k))b.set(k,[]);b.get(k).push(x);}const out=[],qs=[...b.values()];let go=true;while(go){go=false;for(const g of qs)if(g.length){out.push(g.shift());go=true;}}return out;}
 // その問題が、つまずきを直接問うか（2026-12-18、UXレビュー）。空所・選択の答えに、つまずきの部分が入っているかで見る。
@@ -139,15 +146,15 @@ function buildStumbleSet(){
  const pool=filteredPool(),r=random(S.seed+'|stumble|'+[...S.stumbles].sort().join()+'|'+[...S.types].sort().join()+'|'+[...S.axes].sort().join()+'|'+S.stumbleGrade+'|'+S.stumbleUnit);
  const max=requestedCount(),{target}=allocation(S.stumbles,max),got=Object.fromEntries(S.types.map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
  const base={requested:max,got,pool,target,perTag};
- if(!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
+ if(!S.stumbles.length)return {...base,items:[],issue:`練習する${groupWord()}を1つ以上選んでください。`};
  if(!S.types.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
- if(max<S.stumbles.length)return {...base,items:[],issue:`選んだつまずき全部から出題するため、問題数を${S.stumbles.length}問以上にしてください。`};
+ if(max<S.stumbles.length)return {...base,items:[],issue:`選んだ${groupWord()}全部から出題するため、問題数を${S.stumbles.length}問以上にしてください。`};
  const queue=shuffle(pool,r),families=new Set(),chosen=[],missing=[],vary=variety();
  for(const tag of S.stumbles){
   const kinds=[...S.types];let n=0;
   while(n<target[tag]){
    const ordered=[...kinds].sort((a,b)=>got[a]-got[b]);let picked=null;
-   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!tagsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(measures(q,tag)?0:1)*1e9+vary.cost(q)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];vary.add(picked);break;}}   // 2026-12-18：同じ形式の中で、そのつまずきを直接問う問題を先に選ぶ（measures。形式の配分は変えない）
+   for(const k of ordered){let i=-1,best=Infinity;queue.forEach((q,j)=>{if(q.type!==k||families.has(q.family)||!groupsOf(q).includes(tag)||(S.custom&&got[k]>=S.counts[k]))return;const sc=(measures(q,tag)?0:1)*1e9+vary.cost(q)*100000+j;if(sc<best){best=sc;i=j;}});if(i>=0){picked=queue.splice(i,1)[0];vary.add(picked);break;}}   // 2026-12-18：同じ形式の中で、そのつまずきを直接問う問題を先に選ぶ（measures。形式の配分は変えない）
    if(!picked)break;
    chosen.push({q:picked,tag});families.add(picked.family);got[picked.type]++;perTag[tag]++;n++;
   }
@@ -155,7 +162,7 @@ function buildStumbleSet(){
  }
  const sorted=arrange(chosen,r,x=>x.q);
  const none=S.stumbles.filter(t=>!perTag[t]);
- const issue=none.length?`該当なし：${none.map(tagName).join('、')}。条件（学年・技能・形式・問題集）に合う確定済みの問題がありません。別のつまずきで代用はしません。`:null;
+ const issue=none.length?`該当なし：${none.map(tagName).join('、')}。条件（学年・技能・形式・問題集）に合う${S.topicMode?'':'確定済みの'}問題がありません。別の${groupWord()}で代用はしません。`:null;
  return {...base,items:sorted.map(({x,q})=>({...prepare(q,r),focus:x.tag})),issue,missing};
 }
 // 出題順：format＝形式ごと、step＝ステップアップ（形式だけ段階）、stepSame＝ステップアップ（同じ文で段階）、mixed＝混ぜる（2026-12-17）
@@ -187,13 +194,13 @@ function stepKinds(){const kinds=S.grade==='forms'?['word_form']:S.types;return 
 function buildStepSet(){
  const steps=stepKinds(),stumble=S.goal==='stumble',per=stepPer(),extra=stepCheck(),max=per*steps.length+extra;
  const r=random(S.seed+'|'+S.order+'|'+S.goal+'|'+[...S.units].sort().join()+'|'+[...S.stumbles].sort().join()+'|'+[...S.types].sort().join()+'|'+[...S.morphs].sort().join());
- const tagsIn=q=>tagsOf(q).filter(t=>S.stumbles.includes(t));
+ const tagsIn=q=>groupsOf(q).filter(t=>S.stumbles.includes(t));
  const pool=filteredPool().filter(q=>!stumble||tagsIn(q).length);
  const scopes=stumble?S.stumbles:S.grade==='forms'?S.morphs:S.units,scopesOf=q=>stumble?tagsIn(q):[S.grade==='forms'?q.category:q.unit];
  const got=Object.fromEntries((S.grade==='forms'?['word_form']:S.types).map(k=>[k,0])),perTag=Object.fromEntries(S.stumbles.map(t=>[t,0]));
  const base={requested:max,got,pool,target:{},perTag,steps:steps.length,per,check:extra,checkGot:0,other:{}};   // other：同じ文がなく、別の文で補った数（段ごと）
  if(!steps.length)return {...base,items:[],issue:'問題形式を1つ以上選んでください。'};
- if(stumble&&!S.stumbles.length)return {...base,items:[],issue:'練習するつまずきを1つ以上選んでください。'};
+ if(stumble&&!S.stumbles.length)return {...base,items:[],issue:`練習する${groupWord()}を1つ以上選んでください。`};
  if(!stumble&&!scopes.length)return {...base,items:[],issue:'練習する単元・変形を1つ以上選んでください。'};
  const byFam=new Map();for(const q of spread(shuffle(pool,r))){if(!byFam.has(q.family))byFam.set(q.family,[]);byFam.get(q.family).push(q);}
  const inStep=(rs,st)=>rs.filter(q=>st.ts.includes(q.type));
@@ -238,7 +245,7 @@ function buildStepSet(){
  const short=steps.filter(st=>items.filter(x=>x.step===st.i).length<per).map(st=>st.name);
  const none=stumble?S.stumbles.filter(t=>!perTag[t]):[],full=none.filter(t=>pool.some(q=>tagsIn(q).includes(t)));
  const away=S.goal==='exam'?scopes.filter(k=>!items.some(x=>x.scope===k)):[],awayIn=away.filter(k=>pool.some(q=>scopesOf(q).includes(k)));   // テスト範囲で、1問も出ていない単元
- const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':per<S.stumbles.length&&stumble&&full.length?`1段${per}問には入りきらず、出題されないつまずきがあります：${full.map(tagName).join('、')}。1段の問題数を${S.stumbles.length}問以上にしてください。`:awayIn.length?`1段${per}問には入りきらず、出題されない単元があります：${awayIn.map(scopeName).join('、')}。${per<scopes.length?`1段の問題数を${scopes.length}問以上にするか、作成目的を変えて`:'1段の問題数を増やして'}ください。`:away.length?`この条件に合う問題がない単元：${away.map(scopeName).join('、')}。`:none.length?`該当なし：${none.map(tagName).join('、')}。`:base.checkGot<extra?`「${CHECK_NAME}」に出せる、ここまでに出ていない文が${base.checkGot}問しかありません（指定は${extra}問）。1段の問題数を減らすか、問題形式を増やしてください。`:null;
+ const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':per<S.stumbles.length&&stumble&&full.length?`1段${per}問には入りきらず、出題されない${groupWord()}があります：${full.map(tagName).join('、')}。1段の問題数を${S.stumbles.length}問以上にしてください。`:awayIn.length?`1段${per}問には入りきらず、出題されない単元があります：${awayIn.map(scopeName).join('、')}。${per<scopes.length?`1段の問題数を${scopes.length}問以上にするか、作成目的を変えて`:'1段の問題数を増やして'}ください。`:away.length?`この条件に合う問題がない単元：${away.map(scopeName).join('、')}。`:none.length?`該当なし：${none.map(tagName).join('、')}。`:base.checkGot<extra?`「${CHECK_NAME}」に出せる、ここまでに出ていない文が${base.checkGot}問しかありません（指定は${extra}問）。1段の問題数を減らすか、問題形式を増やしてください。`:null;
  const sorted=[...items].sort((a,b)=>a.step-b.step||(a.step===CHECK_STEP?typeOrder(a.q.type)-typeOrder(b.q.type):0)||(S.order==='step'||a.step===CHECK_STEP?paperInstruction(a.q).localeCompare(paperInstruction(b.q)):0));
  return {...base,items:sorted.map(({q,scope,step})=>({...prepare(q,r),...(stumble?{focus:scope}:{}),...(step===CHECK_STEP?{check:true}:{})})),issue,missing:short};
 }
@@ -596,7 +603,7 @@ function resetEdits(){S.editHistory=[];S.excluded=new Set();S.replacementIndex=n
 function replacementPool(index){
  const list=replacementCandidates(index);if(!S.set.some(it=>it.check))return list;   // 「確かめる」の文が、ほかの段の文と同じ中身にならないようにする
  const mine=!!S.set[index].check,seen=new Set(S.set.filter((it,i)=>i!==index&&(mine||it.check)).map(it=>coreOf(Q.get(it.qid))));return list.filter(q=>!seen.has(coreOf(q)));}
-function replacementCandidates(index){const q=Q.get(S.set[index]?.qid);if(!q)return [];const used=new Set(S.set.map(it=>Q.get(it.qid).family));if(S.goal==='stumble'){const focus=S.set[index].focus;return filteredPool().filter(c=>c.type===q.type&&(focus?tagsOf(c).includes(focus):tagsOf(c).some(t=>tagsOf(q).includes(t)))&&!used.has(c.family)&&!S.excluded.has(c.family));}return filteredPool().filter(c=>c.type===q.type&&c.unit===q.unit&&(q.category?c.category===q.category:true)&&c.section===q.section&&!used.has(c.family)&&!S.excluded.has(c.family));}
+function replacementCandidates(index){const q=Q.get(S.set[index]?.qid);if(!q)return [];const used=new Set(S.set.map(it=>Q.get(it.qid).family));if(S.goal==='stumble'){const focus=S.set[index].focus;return filteredPool().filter(c=>c.type===q.type&&(focus?groupsOf(c).includes(focus):groupsOf(c).some(t=>groupsOf(q).includes(t)))&&!used.has(c.family)&&!S.excluded.has(c.family));}return filteredPool().filter(c=>c.type===q.type&&c.unit===q.unit&&(q.category?c.category===q.category:true)&&c.section===q.section&&!used.has(c.family)&&!S.excluded.has(c.family));}
 const sheetGeom=()=>({w:S.paper==='B5'?156:184,avail:(S.paper==='B5'?229:269)-8-(window.GRAMMAR_APP?20:0)});
 function fitSheets(){
  const root=$('#print-root'),pages=[...root.querySelectorAll('.d-page')];if(!pages.length)return;
@@ -616,5 +623,5 @@ function fitSheets(){
 function setPrint(markup){$('#print-root').innerHTML=markup;$('#print-root').className=S.space==='compact'?'compact-print':'';let st=$('#print-size');if(!st){st=document.createElement('style');st.id='print-size';document.head.append(st);}st.textContent=`@page{size:${S.paper==='B5'?'182mm 257mm':'A4'};margin:14mm 13mm;}`;fitSheets();}
 applyGoal('stumble');
 // WebMCP uses the same configuration and actions as the visible interface.
-window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,oneMin,blanksOk,scopeOk,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
+window.GE={sectionHeads,questionJapanese,drillLink,wordGrade,wordEntries,oneSheet,oneMin,blanksOk,scopeOk,coreOf,shapeOf,choiceReasons,S,D,Q,TYPES,SD,STAG,UNIT_TAGS,buildSet,prepare,paperQuestion,paperAnswer,printMarkup,setPrint,applyGoal,replacementPool,title,tagsOf,topicsOf,TINFO,tagName,searchTargets,tagMatches,resetEdits,questionUnit,toast,availablePool,filteredPool};
 })();

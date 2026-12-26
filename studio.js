@@ -27,6 +27,7 @@ const st = {
   view: 'lesson',             // はじめの画面は解説（2026-12-26）。lesson（単元の解説・基本練習） | range（単元・テスト範囲） | stumble | mark | presets | history | review
   pane: 'pick',               // 真ん中の列：pick（内容を選ぶ）| paper（プリントを見る）
   grade: 'all', stumbles: [], query: '', browse: 'grammar',
+  topics: [], topicMix: false, topicQuery: '', openTopics: new Set(),   // 文法から選ぶ：選んだ小分け（'4.2'）、あとで習う文法も混ぜるか、探す言葉、開いている単元
   rangeGrade: 1, range: [],   // 単元を1つ選べば単元練習、いくつか選べば範囲のテスト（2026-12-18 に「単元から」と「範囲から」を1つにした）
   count: 20, types: null, collection: null, order: null, seed: '100001',
   stepCount: 10,              // ステップアップの1段の問題数（2026-12-23）
@@ -75,15 +76,20 @@ function startCustom() {   // 今の問題数を、選んでいる形式に均�
   st.typeCounts = Object.fromEntries(ts.map((t, i) => [t, base + (i < rest ? 1 : 0)]));
 }
 const hasSide = () => isMake() || st.view === 'review';
-const isMake = () => ['stumble', 'range'].includes(st.view);
+const isMake = () => ['stumble', 'range', 'topic'].includes(st.view);
 const typesFor = mode => st.types || (mode === 'stumble' ? STUMBLE_TYPES : UNIT_TYPES);
 const collectionFor = () => 'all';   // 2026-12-17：問題集はいつも全収録（厳選セットはなくした）
-const hasSelection = () => st.view === 'stumble' ? st.stumbles.length > 0 : st.view === 'range' ? st.range.length > 0 : false;
+const hasSelection = () => st.view === 'stumble' ? st.stumbles.length > 0 : st.view === 'topic' ? st.topics.length > 0 : st.view === 'range' ? st.range.length > 0 : false;
 
 // ---------- engine bridge
 function applyToEngine() {
   const S = GE.S, mode = st.view;
-  if (mode === 'stumble') {
+  S.topicMode = mode === 'topic'; S.topicMix = st.topicMix;
+  if (mode === 'topic') {
+    GE.applyGoal('stumble');
+    const ids = topicScopes(); for (const t of ids) S.weights[t] = 1;
+    Object.assign(S, { stumbles: ids, stumbleGrade: 'all', stumbleUnit: 'all', axes: [], level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
+  } else if (mode === 'stumble') {
     GE.applyGoal('stumble');
     Object.assign(S, { stumbles: [...st.stumbles], stumbleGrade: st.grade, stumbleUnit: 'all', axes: [], level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
     for (const t of st.stumbles) S.weights[t] = st.weights[t] || 1;
@@ -107,7 +113,7 @@ function applyToEngine() {
   S.quizMode = 'practice';
 }
 // ---- 前に出した問題を除く（2026-12-24）：今の範囲の問題を含む、最近のプリントを記録からさがす
-const inSelection = q => st.view === 'stumble' ? (st.grade === 'all' || q.grade === st.grade) && GE.scopeOk(q, st.scope) && GE.tagsOf(q).some(t => st.stumbles.includes(t)) : st.range.includes(q.unit);
+const inSelection = q => st.view === 'topic' ? topicHit(q) : st.view === 'stumble' ? (st.grade === 'all' || q.grade === st.grade) && GE.scopeOk(q, st.scope) && GE.tagsOf(q).some(t => st.stumbles.includes(t)) : st.range.includes(q.unit);
 const recentPrints = () => st.avoidRecent && hasSelection() ? st.history.filter(h => h.qids.some(id => { const q = Q.get(id); return q && inSelection(q); })).slice(0, st.avoidRecent) : [];
 let sameEn = null;
 const enKey = q => String(q.en || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -122,6 +128,7 @@ function avoidSet(extra = []) {   // 出した題材と、題材の番号はち�
   return out;
 }
 function makeTitle() {
+  if (st.view === 'topic') { const n = topicNames(); return `文法：${n.slice(0, 3).join('／')}${n.length > 3 ? ` ほか${n.length - 3}` : ''}`; }
   if (st.view === 'stumble') return GE.title();
   if (st.range.length === 1) return `単元練習：${unitLabel(unitById(st.range[0]))}`;
   const names = st.range.map(id => unitById(id).title);
@@ -230,7 +237,7 @@ function render() {
     <div class="st-nav-label">はじめて習う</div>
     ${navButton('lesson', '単元の解説・基本練習')}
     <div class="st-nav-label">プリントを作る</div>
-    ${navButton('range', '単元・テスト範囲から')}${navButton('stumble', 'つまずきから')}
+    ${navButton('range', '単元・テスト範囲から')}${navButton('stumble', 'つまずきから')}${navButton('topic', '文法から選ぶ')}
     <div class="st-nav-label">採点</div>
     ${navButton('mark', '採点・対策プリント')}
     <div class="st-nav-label">記録</div>
@@ -291,6 +298,7 @@ function drawMain() {
   const m = $('#st-main');
   if (st.view === 'stumble') m.innerHTML = stumbleMain();
   else if (st.view === 'range') m.innerHTML = rangeMain();
+  else if (st.view === 'topic') m.innerHTML = topicMain();
   else if (st.view === 'presets') m.innerHTML = presetsMain();
   else if (st.view === 'lesson') { m.innerHTML = lessonMain(); bindLesson(); return; }
   else if (st.view === 'mark') { m.innerHTML = markMain(); bindMark(); return; }
@@ -349,6 +357,64 @@ function pickUpTo() {
   if (!customOn() && !isStepOrder() && more && st.count < st.range.length) { st.count = more; GE.toast(`${st.range.length}単元から出すため、問題数を${more}問にしました。`); }
   renderMain(); rebuild();
 }
+// ---------- 文法から選ぶ（2026-12-26）：学年ではなく文法で並べる。単元の中は、例文の付いた小分けから選べる
+const TOPIC_GROUPS = window.TOPICS?.groups || [], TOPIC_UNITS = TOPIC_GROUPS.flatMap(g => g.units);
+const topicWhole = (u, ids = st.topics) => u.subs.every(s => ids.includes(s.id));
+// 小分けを全部選んだ単元は、まとめて1つ（'u4'）として出題する。どの小分けにも入らない文も使える
+const topicScopes = (ids = st.topics) => TOPIC_UNITS.flatMap(u => topicWhole(u, ids) ? ['u' + u.no] : u.subs.filter(s => ids.includes(s.id)).map(s => s.id));
+const topicNames = (ids = st.topics) => topicScopes(ids).map(id => id[0] === 'u' ? GE.TINFO.get(id).name : `${GE.TINFO.get(id).unit.name}：${GE.TINFO.get(id).name}`);
+const topicHit = q => { const ids = topicScopes(); GE.S.topicMix = st.topicMix; return GE.topicsOf(q).some(t => ids.includes(t)); };
+const topicCounts = {};   // 小分け・単元ごとの、使える英文の数（混ぜる・混ぜないで別）
+function topicCount(id) {
+  const k = String(st.topicMix);
+  if (!topicCounts[k]) {
+    const by = new Map(); GE.S.topicMix = st.topicMix;
+    for (const q of D.questions) if (q.section !== 'entrance') for (const t of GE.topicsOf(q)) { if (!by.has(t)) by.set(t, new Set()); by.get(t).add(q.family); }
+    topicCounts[k] = new Map([...by].map(([t, f]) => [t, f.size]));
+  }
+  return topicCounts[k].get(id) || 0;
+}
+const topicKey = s => String(s || '').normalize('NFKC').toLowerCase().replace(/[\s～〜~・／/（）()＋+]+/g, '');
+const TOPIC_WORDS = { 3: '三人称', 6: '三単現 三人称単数', 10: '目的格 所有代名詞 所有格', 13: '助動詞', 15: '規則動詞 不規則動詞', 21: '第4文型 第5文型 svoo svoc 使役 原形不定詞', 26: '最上級 同等比較 原級', 27: '受動態 受動', 28: '完了形 経験 継続 完了', 29: '間接疑問 付加疑問', 30: '後置修飾 接触節 関係詞 目的格 主格', 9: '等位接続詞', 25: '従属接続詞' };
+function topicList() {
+  const w = topicKey(st.topicQuery);
+  const groups = TOPIC_GROUPS.map(g => ({ g, us: g.units.map(u => {
+    const all = !w || topicKey(g.title + ' ' + u.name + (TOPIC_WORDS[u.no] || '')).includes(w), subs = all ? u.subs : u.subs.filter(s => topicKey(s.name + s.en + s.ja).includes(w));
+    return { u, subs };
+  }).filter(x => x.subs.length) })).filter(x => x.us.length);
+  if (!groups.length) return '<p class="st-empty">見つかりませんでした。「受け身」「to」「過去形」など、短い言葉で探してください。</p>';
+  return groups.map(({ g, us }) => `<section class="tp-group"><h2>${esc(g.title)}</h2>${us.map(({ u, subs }) => {
+    const n = u.subs.filter(s => st.topics.includes(s.id)).length, whole = topicWhole(u), open = !!w || st.openTopics.has(u.no);
+    return `<div class="tp-unit ${n ? 'on' : ''}"><div class="tp-head"><button class="tp-pick ${whole ? 'on' : n ? 'some' : ''}" data-st-tunit="${u.no}" role="checkbox" aria-checked="${whole ? 'true' : n ? 'mixed' : 'false'}"><span class="st-check" aria-hidden="true"></span><span class="tp-name"><b>${esc(u.name)}</b><small lang="en">${esc(u.subs[0].en)}</small></span><span class="tp-ref">${esc(u.ref)}</span></button><button class="tp-open" data-st-topen="${u.no}" aria-expanded="${open}" aria-label="${esc(u.name)}を細かく選ぶ" ${w ? 'disabled' : ''}>${n && !whole ? `<b>${n}/${u.subs.length}</b>` : `${u.subs.length}項目`}<i aria-hidden="true"></i></button></div>${open ? `<div class="tp-subs">${subs.map(s => { const on = st.topics.includes(s.id), c = topicCount(s.id); return `<button class="st-row ${on ? 'on' : ''}" data-st-tsub="${s.id}" aria-pressed="${on}" ${c || on ? '' : 'disabled'}><span class="st-check" aria-hidden="true"></span><span class="st-row-text">${esc(s.name)}<small><span lang="en">${esc(s.en)}</span>　${esc(s.ja)}</small></span><span class="st-row-n num">${c}</span></button>`; }).join('')}</div>` : ''}</div>`;
+  }).join('')}</section>`).join('') + '<p class="st-note">数字は、使える英文の数です。「中1」などは、学校で習うおよその時期です。</p>';
+}
+function topicMain() {
+  const ids = topicScopes(), names = topicNames();
+  return head('文法から選ぶ', '学びたい文法を選んでください。学年に関係なく、いくつでも選べます。右の「項目」を開くと、細かく選べます。') +
+    `<div class="st-sticky">${ids.length ? `<div class="st-picked"><span class="st-picked-label">選んだ文法</span>${ids.map((id, i) => `<button class="st-chip" data-st-tdrop="${id}" aria-label="${esc(names[i])}を外す">${esc(names[i])}<span aria-hidden="true">×</span></button>`).join('')}<button class="st-link" id="st-clear">すべて外す</button></div>` : '<div class="st-picked st-picked-none">まだ選んでいません（下の一覧から選べます）</div>'}
+    <div class="st-search"><input id="st-tquery" type="search" value="${esc(st.topicQuery)}" placeholder="過去形、受け身、to、because など" aria-label="文法を探す" autocomplete="off"></div></div>
+    <label class="tp-mix"><input type="checkbox" id="st-tmix" ${st.topicMix ? 'checked' : ''}><span>ほかの文法も混ぜる<small>${st.topicMix ? '選んだ文法より後で習う文法を使う文も出ます。' : '選んだ文法より後で習う文法を使う文は、出しません。'}</small></span></label>
+    <div id="st-tlist">${topicList()}</div>`;
+}
+function topicChanged() {   // どの文法からも1問は出すので、問題数が足りなければ増やす
+  const n = topicScopes().length, more = COUNTS.find(c => c >= n); st.avoid = null;
+  if (!customOn() && !isStepOrder() && more && st.count < n) { st.count = more; GE.toast(`${n}つの文法から出すため、問題数を${more}問にしました。`); }
+  renderMain(); rebuild();
+}
+function bindTopicList(m) {
+  const setAll = (ids, on) => { st.topics = st.topics.filter(x => !ids.includes(x)); if (on) st.topics.push(...ids); };
+  m.querySelectorAll('[data-st-tunit]').forEach(b => b.onclick = () => { const u = TOPIC_UNITS.find(x => x.no === Number(b.dataset.stTunit)); setAll(u.subs.map(s => s.id), !topicWhole(u)); topicChanged(); });
+  m.querySelectorAll('[data-st-tsub]').forEach(b => b.onclick = () => { toggle(st.topics, b.dataset.stTsub); topicChanged(); });
+  m.querySelectorAll('[data-st-topen]').forEach(b => b.onclick = () => { const no = Number(b.dataset.stTopen); st.openTopics.has(no) ? st.openTopics.delete(no) : st.openTopics.add(no); renderMain(); });
+}
+function bindTopics(m) {
+  if (st.view !== 'topic') return;
+  bindTopicList(m);
+  m.querySelectorAll('[data-st-tdrop]').forEach(b => b.onclick = () => { const id = b.dataset.stTdrop, ids = id[0] === 'u' ? TOPIC_UNITS.find(u => 'u' + u.no === id).subs.map(s => s.id) : [id]; st.topics = st.topics.filter(x => !ids.includes(x)); topicChanged(); });
+  $('#st-tmix').onchange = e => { st.topicMix = e.target.checked; st.avoid = null; renderMain(); rebuild(); };
+  const q = $('#st-tquery'); let timer;
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { st.topicQuery = q.value; $('#st-tlist').innerHTML = topicList(); bindTopicList(m); }, 200); };
+}
 function rangeMain() {
   const list = D.units.filter(u => u.grade === st.rangeGrade), to = upTo(), no = u => String(u.order).padStart(2, '0');
   return head('単元・テスト範囲から作る', '単元を1つ選ぶとその単元の練習、いくつか選ぶと単元を混ぜたテストになります（単元ごとの割合も変えられます）。「ここまでの復習」で、選んだ単元までをまとめて選べます。') +
@@ -358,6 +424,7 @@ function rangeMain() {
 }
 function bindMain() {
   const m = $('#st-main');
+  bindTopics(m);
   m.querySelectorAll('[data-st-unpick]').forEach(b => b.onclick = () => { toggle(st.stumbles, b.dataset.stUnpick); renderMain(); rebuild(); });
   m.querySelectorAll('[data-st-grade]').forEach(b => b.onclick = () => { st.grade = b.dataset.stGrade === 'all' ? 'all' : Number(b.dataset.stGrade); renderMain(); rebuild(); });
   m.querySelectorAll('[data-st-browse]').forEach(b => b.onclick = () => { st.browse = b.dataset.stBrowse; renderMain(); });
@@ -365,7 +432,7 @@ function bindMain() {
   m.querySelectorAll('[data-st-runit]').forEach(b => b.onclick = () => { toggle(st.range, b.dataset.stRunit); st.avoid = null; renderMain(); rebuild(); });
   $('#st-up-to')?.addEventListener('click', pickUpTo);
   $('#st-range-all')?.addEventListener('click', () => { const ids = D.units.filter(u => u.grade === st.rangeGrade).map(u => u.id); const all = ids.every(id => st.range.includes(id)); st.range = st.range.filter(id => !ids.includes(id)); if (!all) st.range.push(...ids); renderMain(); rebuild(); });
-  $('#st-clear')?.addEventListener('click', () => { if (st.view === 'stumble') st.stumbles = []; else st.range = []; renderMain(); rebuild(); });
+  $('#st-clear')?.addEventListener('click', () => { if (st.view === 'stumble') st.stumbles = []; else if (st.view === 'topic') st.topics = []; else st.range = []; renderMain(); rebuild(); });
   const q = $('#st-query'); let timer;
   if (q) q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { st.query = q.value; $('#st-list').innerHTML = stumbleList(); bindList(); }, 200); };
   bindList();
@@ -440,11 +507,13 @@ function renderDock() {
   footSeen.disconnect(); const f = root.querySelector('.st-set-foot'); if (f) footSeen.observe(f.querySelector('.st-primary'));
 }
 function selectionLabel() {
+  if (st.view === 'topic') { const n = topicNames(); return n.length === 1 ? n[0] : `文法 ${n.length}つ`; }
   if (st.view === 'stumble') return st.stumbles.length === 1 ? GE.tagName(st.stumbles[0]) : `つまずき ${st.stumbles.length}個`;
   return st.range.length === 1 ? unitById(st.range[0]).title : `${st.range.length}単元`;
 }
-const selectionKey = () => st.view + '|' + (st.view === 'stumble' ? st.stumbles : st.range).join();
+const selectionKey = () => st.view + '|' + (st.view === 'stumble' ? st.stumbles : st.view === 'topic' ? [...st.topics, st.topicMix] : st.range).join();
 function suggestTitle() {   // 題名の候補（入れるかどうかは先生が決める）
+  if (st.view === 'topic') { const n = topicNames(); return `${n.slice(0, 2).join('・')}${n.length > 2 ? ` ほか${n.length - 2}` : ''} 練習`; }
   if (st.view === 'stumble') {   // つまずきが1つならその名前、いくつかなら文法のまとまりの名前（三単現 練習 など）
     if (st.stumbles.length === 1) return `${GE.tagName(st.stumbles[0])} 練習`;
     const gs = [...new Set(st.stumbles.map(t => GE.SD.units.find(u => u.tags.includes(t))?.name).filter(Boolean))];
@@ -459,7 +528,7 @@ function purposeOf() { const ts = typesFor(st.view), o = st.order || 'format'; r
 const cfgNow = () => ({ ...Object.fromEntries([...Object.keys(CFG_DEFAULT), ...Object.keys(PRINT_DEFAULT)].map(k => [k, st[k]])), weights: { ...st.weights }, layout: GE.S.layout, avoid: st.avoid });
 function isDefault() {
   const same = (k, d) => k === 'types' ? purposeTypesDefault() : k === 'order' ? (st.order || 'format') === 'format' : k === 'typeCounts' ? !customOn() : k === 'stepCount' || k === 'stepCheck' ? !isStepOrder() || st[k] === d : st[k] === d;
-  return Object.entries({ ...CFG_DEFAULT, ...PRINT_DEFAULT }).every(([k, d]) => same(k, d)) && (st.view === 'stumble' ? st.stumbles : st.range).every(t => (st.weights[t] || 1) === 1) && GE.S.layout === 'drill' && !st.avoid;
+  return Object.entries({ ...CFG_DEFAULT, ...PRINT_DEFAULT }).every(([k, d]) => same(k, d)) && (st.view === 'stumble' ? st.stumbles : st.view === 'topic' ? [] : st.range).every(t => (st.weights[t] || 1) === 1) && GE.S.layout === 'drill' && !st.avoid;
 }
 function purposeTypesDefault() { const d = st.view === 'stumble' ? STUMBLE_TYPES : UNIT_TYPES, ts = typesFor(st.view); return ts.length === d.length && d.every(t => ts.includes(t)); }
 function setLayout(v) { GE.S.layout = v; try { localStorage.setItem('grammar-print-layout', v); } catch { /* 保存できないブラウザ */ } }
@@ -538,7 +607,7 @@ function drawSettings() {
   </div>
   <div class="st-set-foot">
     <p class="st-pages" id="st-pages" hidden></p>
-    ${ok ? '' : `<p class="st-hint">${st.view === 'stumble' ? 'つまずき' : '単元'}を選ぶと印刷できます。</p>`}
+    ${ok ? '' : `<p class="st-hint">${st.view === 'stumble' ? 'つまずき' : st.view === 'topic' ? '文法' : '単元'}を選ぶと印刷できます。</p>`}
     ${st.pane === 'pick' ? `<button class="st-primary" id="st-check" ${n ? '' : 'disabled'}>プリントを確認する${n ? `（${n}問）` : ''}</button><button class="st-plain" id="st-print" ${n ? '' : 'disabled'}>確認せずに印刷する</button>` : `<button class="st-primary" id="st-print" ${n ? '' : 'disabled'}>印刷する</button>${st.output.startsWith('both') ? `<div class="st-split"><button class="st-plain" data-st-print-part="questions" ${n ? '' : 'disabled'}>問題だけ印刷</button><button class="st-plain" data-st-print-part="answers" ${n ? '' : 'disabled'}>解答だけ印刷</button></div>` : ''}${st.words && !st.output.startsWith('answers') ? `<button class="st-plain" data-st-print-part="words" ${n ? '' : 'disabled'}>単語リストだけ印刷</button>` : ''}${st.paper === 'B4' && !window.B4.touch() ? `<button class="st-link" id="st-b4-pdf" ${n ? '' : 'disabled'}>B4のPDFにする</button>` : ''}`}
     ${st.api ? `<button class="st-link" id="st-save" ${ok ? '' : 'disabled'}>この条件を保存</button>` : ''}
   </div>`;
@@ -809,9 +878,10 @@ function bindLesson() {
   drawLesson();
 }
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries([...st.stumbles, ...st.range].map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax, scope: st.scope });
+const snapshot = () => ({ view: st.view, topics: [...st.topics], topicMix: st.topicMix, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries([...st.stumbles, ...st.range].map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax, scope: st.scope });
 function restore(s) {
   if (s.view === 'unit') s = { ...s, view: 'range', range: s.unit ? [s.unit] : [], rangeGrade: unitById(s.unit)?.grade || 1 };   // 以前の「単元から」で保存した条件
+  st.topics = [...(s.topics || [])]; st.topicMix = !!s.topicMix;
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];
   st.typeCounts = s.typeCounts ? { ...s.typeCounts } : null;
   st.printTitle = s.printTitle || '';
@@ -878,6 +948,7 @@ function openPreset(p) {
   render(); rebuild(); GE.toast(`「${p.name}」を開きました。`);
 }
 function presetSummary(s) {
+  if (s.view === 'topic') return `文法：${topicNames(s.topics || []).join('、')}`;
   if (s.view === 'stumble') return `つまずき：${(s.stumbles || []).map(t => GE.tagName(t)).join('、')}`;
   if (s.view === 'unit') return s.unit ? `単元：${unitLabel(unitById(s.unit))}` : '';
   if ((s.range || []).length === 1) return `単元：${unitLabel(unitById(s.range[0]))}`;
