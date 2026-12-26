@@ -38,7 +38,7 @@ const st = {
   modeCfg: {},                // 作り方（つまずき・単元）ごとに覚えておく問題数・形式・出題順
   typeCounts: null,           // 形式ごとの問題数 {形式ID: 問題数}。null なら全体の問題数（10・20・30・50問）で選ぶ
   level: 'all',               // 難易度 all・basic（基本）・standard（標準）。作り方ごとに覚える
-  weights: {},                // つまずきごとの出題の重み {つまずきID: 1|2|3}（2026-12-18）
+  weights: {},                // つまずき・単元ごとの出題の重み {ID: 0.5|1|2|3}（単元は 2026-12-26 から）
   wordMax: 0,                 // 単語のやさしさ 0（すべて）・1（小学校の語）・2（中1まで）・3（中2まで）。作り方ごとに覚える
   blanks: 0,                  // 穴埋めの語数 0（すべて）・1（1語）・2（2語）。作り方ごとに覚える（2026-12-25）
   mark: true,                 // 採点用QRを付ける（2026-12-25）
@@ -91,11 +91,11 @@ function applyToEngine() {
     GE.applyGoal('practice');
     const u = unitById(st.range[0]);
     Object.assign(S, { units: [u.id], grade: u.grade, shape: 'all', point: 'all', level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
-  } else {                               // 2単元以上：範囲のテスト（単元を同じ割合で混ぜる）
+  } else {                               // 2単元以上：範囲のテスト（単元を混ぜる。割合は st.weights、決めなければ同じ）
     GE.applyGoal('exam');
     const gs = new Set(st.range.map(id => unitById(id).grade));
     Object.assign(S, { units: [...st.range], grade: gs.size === 1 ? [...gs][0] : 'all', level: st.level || 'all', wordMax: st.wordMax, blanks: st.blanks });
-    for (const id of st.range) S.weights[id] = 1;
+    for (const id of st.range) S.weights[id] = st.weights[id] || 1;
   }
   S.types = [...typesFor(mode)]; S.gradeMax = mode === 'stumble' ? st.gradeMax : 0; S.scope = mode === 'stumble' ? st.scope : '';
   S.collection = collectionFor(mode);
@@ -351,7 +351,7 @@ function pickUpTo() {
 }
 function rangeMain() {
   const list = D.units.filter(u => u.grade === st.rangeGrade), to = upTo(), no = u => String(u.order).padStart(2, '0');
-  return head('単元・テスト範囲から作る', '単元を1つ選ぶとその単元の練習、いくつか選ぶと単元を同じ割合で混ぜたテストになります。「ここまでの復習」で、選んだ単元までをまとめて選べます。') +
+  return head('単元・テスト範囲から作る', '単元を1つ選ぶとその単元の練習、いくつか選ぶと単元を混ぜたテストになります（単元ごとの割合も変えられます）。「ここまでの復習」で、選んだ単元までをまとめて選べます。') +
     `${st.range.length ? `<div class="st-picked"><span class="st-picked-label">${st.range.length === 1 ? '単元練習' : `テスト範囲（${st.range.length}単元）`}</span>${st.range.map(id => `<button class="st-chip" data-st-runit="${id}" aria-label="${esc(unitLabel(unitById(id)))}を外す">${esc(unitLabel(unitById(id)))}<span aria-hidden="true">×</span></button>`).join('')}<button class="st-link" id="st-clear">すべて外す</button></div>` : '<div class="st-picked st-picked-none">まだ選んでいません（下の一覧から選べます）</div>'}
     <div class="st-filters">${gradeTabs(st.rangeGrade, 'data-st-rgrade', false)}<button class="st-link" id="st-up-to" ${to.add.length ? '' : 'disabled'} title="${to.add.length ? `中${st.rangeGrade}のはじめから「${esc(to.last.title)}」までを、まとめて選びます` : '単元を1つ選ぶと、その学年のはじめからそこまでをまとめて選べます'}">ここまでの復習${to.all.length > 1 ? `（${no(to.all[0])}〜${no(to.last)}）` : ''}</button><button class="st-link" id="st-range-all">この学年をすべて選ぶ</button></div>
     <div class="st-rows st-units">${list.map(u => { const on = st.range.includes(u.id); return `<button class="st-row ${on ? 'on' : ''}" data-st-runit="${u.id}" aria-pressed="${on}"><span class="st-check" aria-hidden="true"></span><span class="st-row-no st-tile g-${u.grade}">${String(u.order).padStart(2, '0')}</span><span class="st-row-text">${esc(u.title)}<small>${esc(u.topics?.[0] || '')}</small></span><span class="st-row-n num">${unitFamilies(u.id)}</span></button>`; }).join('')}</div><p class="st-note">数字は、その単元で使える英文の数です。</p>`;
@@ -393,7 +393,13 @@ const BLANKS = [[0, 'すべて'], [1, '1語'], [2, '2語']];
 const LEVELS = [['all', 'すべて'], ['basic', '基本'], ['standard', '標準（やや難）']];
 const WORD_MAX = [[0, 'すべて'], [1, '小学校'], [2, '中1まで'], [3, '中2まで']];
 const WORD_NOTE = { 1: '小学校くらいの単語の英文だけを使います。', 2: '中1くらいまでの単語の英文だけを使います。', 3: '中2くらいまでの単語の英文だけを使います。' };
-const WEIGHTS = [[1, 'ふつう'], [2, '多め'], [3, 'かなり多め']];
+const WEIGHTS = [[1, 'ふつう'], [2, '多め'], [3, 'かなり多め']], UNIT_WEIGHTS = [[.5, '少なめ'], ...WEIGHTS];
+function unitWeights() {   // テスト範囲の、単元ごとの割合と、できたプリントでの問題数（2026-12-26）
+  if (st.view !== 'range' || st.range.length < 2) return '';
+  const n = {}; for (const it of st.items) { const u = Q.get(it.qid).unit; n[u] = (n[u] || 0) + 1; }
+  const own = st.range.filter(id => (st.weights[id] || 1) !== 1).length, ids = D.units.map(u => u.id).filter(id => st.range.includes(id));
+  return `<section class="st-set-sec"><details class="st-ratio" ${(st.ratioOpen ?? st.range.length <= 6) ? 'open' : ''}><summary><h3>単元ごとの割合</h3><span>${own ? `${own}単元を変更中` : 'どの単元も同じ'}</span></summary><div class="st-weights">${ids.map(id => { const u = unitById(id), l = esc(unitLabel(u)); return `<div class="st-weight"><span title="${l}">${l}</span><select data-st-weight="${id}" aria-label="${l}の割合">${UNIT_WEIGHTS.map(([v, t]) => `<option value="${v}" ${(st.weights[id] || 1) === v ? 'selected' : ''}>${t}</option>`).join('')}</select><b>${n[id] || 0}問</b></div>`; }).join('')}</div>${own ? '<button class="st-link" id="st-ratio-even">同じ割合に戻す</button>' : ''}<p class="st-meta">「少なめ」はふつうの半分、「多め」は2倍、「かなり多め」は3倍が目安です。${isStepOrder() ? '1段の中を、この割合で分けます。' : 'どの単元も1問は出ます。'}</p></details></section>`;
+}
 const AVOIDS = [[0, '除かない'], [1, '前回のプリントの問題を除く'], [3, '最近3回のプリントの問題を除く'], [5, '最近5回のプリントの問題を除く']];
 const ORDERS = [['format', '形式ごとにまとめる'], ['step', 'ステップアップ（やさしい形式から）'], ['stepSame', 'ステップアップ（同じ文で段階を追う）'], ['mixed', '混ぜる']];
 const PERS = [[30, '30秒'], [60, '1分'], [90, '1分30秒'], [120, '2分']];   // 解く時間の目安：1問あたり（先生が選ぶ。実際に測った時間ではない）
@@ -453,7 +459,7 @@ function purposeOf() { const ts = typesFor(st.view), o = st.order || 'format'; r
 const cfgNow = () => ({ ...Object.fromEntries([...Object.keys(CFG_DEFAULT), ...Object.keys(PRINT_DEFAULT)].map(k => [k, st[k]])), weights: { ...st.weights }, layout: GE.S.layout, avoid: st.avoid });
 function isDefault() {
   const same = (k, d) => k === 'types' ? purposeTypesDefault() : k === 'order' ? (st.order || 'format') === 'format' : k === 'typeCounts' ? !customOn() : k === 'stepCount' || k === 'stepCheck' ? !isStepOrder() || st[k] === d : st[k] === d;
-  return Object.entries({ ...CFG_DEFAULT, ...PRINT_DEFAULT }).every(([k, d]) => same(k, d)) && st.stumbles.every(t => (st.weights[t] || 1) === 1) && GE.S.layout === 'drill' && !st.avoid;
+  return Object.entries({ ...CFG_DEFAULT, ...PRINT_DEFAULT }).every(([k, d]) => same(k, d)) && (st.view === 'stumble' ? st.stumbles : st.range).every(t => (st.weights[t] || 1) === 1) && GE.S.layout === 'drill' && !st.avoid;
 }
 function purposeTypesDefault() { const d = st.view === 'stumble' ? STUMBLE_TYPES : UNIT_TYPES, ts = typesFor(st.view); return ts.length === d.length && d.every(t => ts.includes(t)); }
 function setLayout(v) { GE.S.layout = v; try { localStorage.setItem('grammar-print-layout', v); } catch { /* 保存できないブラウザ */ } }
@@ -501,6 +507,7 @@ function drawSettings() {
     ${notes.join('')}
     <section class="st-set-sec"><h3>作成目的</h3><select id="st-purpose" aria-label="作成目的">${purposeOf() ? '' : '<option value="" selected>自分で選ぶ</option>'}${PURPOSES.map(([v, l, , , d]) => `<option value="${v}" ${purposeOf() === v ? 'selected' : ''}>${l}（${d}）</option>`).join('')}</select></section>
     <section class="st-set-sec"><h3>${stepOn ? '1段の問題数' : '問題数'}</h3>${countSeg}${(ok ? n : !stepOn) ? `<div class="st-time"><span>解く時間の目安 <b>約${Math.max(1, Math.round((ok ? n : custom ? customTotal() : st.count) * st.perQ / 60))}分</b>${st.variants ? '（1種類）' : ''}</span><label>1問<select id="st-per-q" aria-label="1問あたりの時間">${PERS.map(([v, l]) => `<option value="${v}" ${st.perQ === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>` : ''}</section>
+    ${ok ? unitWeights() : ''}
     ${stepOn ? `<section class="st-set-sec"><h3>最後に「確かめる」を付ける</h3><div class="st-seg st-step-check" role="group" aria-label="確かめるの問題数">${CHECK_COUNTS.map(([v, l]) => `<button class="${st.stepCheck === v ? 'on' : ''}" data-st-step-check="${v}" aria-pressed="${st.stepCheck === v}">${l}</button>`).join('')}</div><p class="st-meta">ここまでの段に出ていない文で、本当に分かったかを確かめます。</p></section>` : ''}
     <section class="st-set-sec"><h3>難易度</h3><div class="st-seg st-level" role="group" aria-label="難易度">${LEVELS.map(([v, l]) => `<button class="${(st.level || 'all') === v ? 'on' : ''}" data-st-level="${v}" aria-pressed="${(st.level || 'all') === v}" ${v !== 'all' && st.level !== v && !availLevel(v) ? 'disabled title="この範囲・形式には、この難易度の問題がありません"' : ''}>${l}</button>`).join('')}</div>${ok && LEVELS.some(([v]) => !availLevel(v)) ? `<p class="st-meta st-level-none">${LEVELS.filter(([v]) => !availLevel(v)).map(([, l]) => `「${l}」`).join('')}の問題は、この範囲・形式にはありません。</p>` : ''}</section>
     <section class="st-set-sec"><h3>単語のやさしさ</h3><div class="st-seg st-level st-word-max" role="group" aria-label="単語のやさしさ">${WORD_MAX.map(([v, l]) => `<button class="${st.wordMax === v ? 'on' : ''}" data-st-word-max="${v}" aria-pressed="${st.wordMax === v}" ${v && st.wordMax !== v && availWords(v) === 0 ? 'disabled title="この範囲・形式・難易度には、この単語だけの問題がありません"' : ''}>${l}</button>`).join('')}</div>${st.wordMax ? `<p class="st-meta">${WORD_NOTE[st.wordMax]}${ok ? `使える英文は${availWords(st.wordMax)}文（すべてなら${availWords(0)}文）。` : ''}</p><details class="st-basis"><summary>学年の分け方</summary><ul><li>英単語テストの単語帳（3420語）の学年を使っています。難しさの目安で、教科書や学習指導要領の配当とは同じではありません。</li><li><span lang="en">went</span> や <span lang="en">books</span> は、もとの <span lang="en">go</span>・<span lang="en">book</span> の学年で数えます。</li><li>単語帳にない語は、いちばん難しい語とみなし、しぼったときは出しません。</li><li><span lang="en">because</span>・<span lang="en">than</span> など文法といっしょに習う語と、人や場所の名前は、どの学年でも出ます。</li></ul></details>` : ''}</section>
@@ -578,6 +585,8 @@ function bindSettings() {
   $('#st-answer-space').onchange = e => { st.answerSpace = e.target.value; refit(); };
   p.querySelectorAll('[data-st-word-max]').forEach(b => b.onclick = () => { st.wordMax = Number(b.dataset.stWordMax); shareLevel(); if (st.view === 'stumble') renderMain(); rebuild(); });
   p.querySelectorAll('[data-st-level]').forEach(b => b.onclick = () => { st.level = b.dataset.stLevel; shareLevel(); if (st.view === 'stumble') renderMain(); rebuild(); });
+  p.querySelector('.st-ratio')?.addEventListener('toggle', e => { st.ratioOpen = e.target.open; });
+  $('#st-ratio-even')?.addEventListener('click', () => { for (const id of st.range) delete st.weights[id]; rebuild(); });
   p.querySelectorAll('[data-st-weight]').forEach(b => b.onchange = () => { st.weights[b.dataset.stWeight] = Number(b.value); rebuild(); });
   let timer; $('#st-print-title').oninput = e => { st.printTitle = e.target.value; st.titleAuto = false; st.titleFor = selectionKey(); $('.st-title-old')?.remove(); clearTimeout(timer); timer = setTimeout(renderPaper, 250); };
   $('#st-print').onclick = () => printNow();
@@ -800,7 +809,7 @@ function bindLesson() {
   drawLesson();
 }
 // ---------- saved conditions / history (this Mac only)
-const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries(st.stumbles.map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax, scope: st.scope });
+const snapshot = () => ({ view: st.view, grade: st.grade, stumbles: [...st.stumbles], browse: st.browse, rangeGrade: st.rangeGrade, range: [...st.range], count: st.count, types: st.types, collection: st.collection, order: st.order, typeCounts: st.typeCounts ? { ...st.typeCounts } : null, printTitle: st.printTitle.trim(), titleAuto: st.titleAuto, stepCount: st.stepCount, stepCheck: st.stepCheck, avoidRecent: st.avoidRecent, sets: st.sets, level: st.level, wordMax: st.wordMax, blanks: st.blanks, weights: Object.fromEntries([...st.stumbles, ...st.range].map(t => [t, st.weights[t] || 1])), textSize: st.textSize, answerSpace: st.answerSpace, output: st.output, paper: st.paper, fitOne: st.fitOne, words: st.words, mark: st.mark, gradeMax: st.gradeMax, scope: st.scope });
 function restore(s) {
   if (s.view === 'unit') s = { ...s, view: 'range', range: s.unit ? [s.unit] : [], rangeGrade: unitById(s.unit)?.grade || 1 };   // 以前の「単元から」で保存した条件
   for (const k of ['view', 'grade', 'stumbles', 'browse', 'rangeGrade', 'range', 'count', 'types', 'collection', 'order']) if (s[k] !== undefined) st[k] = Array.isArray(s[k]) ? [...s[k]] : s[k];

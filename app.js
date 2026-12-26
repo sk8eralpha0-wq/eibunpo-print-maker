@@ -237,7 +237,8 @@ function buildStepSet(){
  }
  const short=steps.filter(st=>items.filter(x=>x.step===st.i).length<per).map(st=>st.name);
  const none=stumble?S.stumbles.filter(t=>!perTag[t]):[],full=none.filter(t=>pool.some(q=>tagsIn(q).includes(t)));
- const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':per<S.stumbles.length&&stumble&&full.length?`1段${per}問には入りきらず、出題されないつまずきがあります：${full.map(tagName).join('、')}。1段の問題数を${S.stumbles.length}問以上にしてください。`:none.length?`該当なし：${none.map(tagName).join('、')}。`:base.checkGot<extra?`「${CHECK_NAME}」に出せる、ここまでに出ていない文が${base.checkGot}問しかありません（指定は${extra}問）。1段の問題数を減らすか、問題形式を増やしてください。`:null;
+ const away=S.goal==='exam'?scopes.filter(k=>!items.some(x=>x.scope===k)):[],awayIn=away.filter(k=>pool.some(q=>scopesOf(q).includes(k)));   // テスト範囲で、1問も出ていない単元
+ const issue=!items.length?'条件に合う問題がありません。範囲・問題形式を広げてください。':per<S.stumbles.length&&stumble&&full.length?`1段${per}問には入りきらず、出題されないつまずきがあります：${full.map(tagName).join('、')}。1段の問題数を${S.stumbles.length}問以上にしてください。`:awayIn.length?`1段${per}問には入りきらず、出題されない単元があります：${awayIn.map(scopeName).join('、')}。${per<scopes.length?`1段の問題数を${scopes.length}問以上にするか、作成目的を変えて`:'1段の問題数を増やして'}ください。`:away.length?`この条件に合う問題がない単元：${away.map(scopeName).join('、')}。`:none.length?`該当なし：${none.map(tagName).join('、')}。`:base.checkGot<extra?`「${CHECK_NAME}」に出せる、ここまでに出ていない文が${base.checkGot}問しかありません（指定は${extra}問）。1段の問題数を減らすか、問題形式を増やしてください。`:null;
  const sorted=[...items].sort((a,b)=>a.step-b.step||(a.step===CHECK_STEP?typeOrder(a.q.type)-typeOrder(b.q.type):0)||(S.order==='step'||a.step===CHECK_STEP?paperInstruction(a.q).localeCompare(paperInstruction(b.q)):0));
  return {...base,items:sorted.map(({q,scope,step})=>({...prepare(q,r),...(stumble?{focus:scope}:{}),...(step===CHECK_STEP?{check:true}:{})})),issue,missing:short};
 }
