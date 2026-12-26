@@ -752,12 +752,12 @@ let lessonSeeds = {}; try { lessonSeeds = JSON.parse(localStorage.getItem('gramm
 const lessonSeed = () => lessonSeeds[st.lesson] || 1;
 // 冊子の設定（練習量・単語・確認テスト・学習項目）も覚える。項目は単元ごと
 let lessonSet = { b4: false, deep: false, level: 'base', vocab: 0, test: false, parts: {} }; try { const v = JSON.parse(localStorage.getItem('grammar-lesson-set')); if (v && typeof v === 'object') lessonSet = { ...lessonSet, ...v, parts: v.parts || {} }; } catch { /* 覚えていなければ基本 */ }
-const lessonOpt = () => window.LESSON.setting(st.lesson, { ...lessonSet, parts: lessonSet.parts[st.lesson] });
+const lessonOpt = () => ({ ...window.LESSON.setting(st.lesson, { ...lessonSet, parts: lessonSet.parts[st.lesson] }), step: st.lessonStep?.[0] === st.lesson ? st.lessonStep[1] : 0 });   // step：超基礎を1回分だけ刷るときの回（単元を変えたら全部に戻る）
 function lessonChange(v) { Object.assign(lessonSet, v); try { localStorage.setItem('grammar-lesson-set', JSON.stringify(lessonSet)); } catch { /* 保存できないブラウザ */ } const at = document.activeElement, sel = at?.dataset && Object.entries(at.dataset).find(([k]) => k.startsWith('ls')); renderMain(); if (sel) $(`#ls-view [data-${sel[0].replace(/[A-Z]/g, c => '-' + c.toLowerCase())}="${sel[1]}"]`)?.focus({ preventScroll: true }); }
 function lessonSettings() {
   const o = lessonOpt(), seg = (label, attr, list, cur) => `<div class="ls-set"><span>${label}</span><div class="st-seg" role="group" aria-label="${label}">${list.map(([v, l]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" ${attr}="${v}" aria-pressed="${String(cur) === String(v)}">${l}</button>`).join('')}</div></div>`;
   const parts = window.LESSON.data[st.lesson].parts, paper = seg('用紙', 'data-ls-b4', [['', 'A4'], ['1', 'B4（A4を2枚並べる）']], lessonSet.b4 ? '1' : ''), depth = window.LESSON.deep.has(st.lesson) ? seg('くわしさ', 'data-ls-deep', [['', '標準'], ['1', '超基礎']], o.deep ? '1' : '') : '';
-  if (o.deep) return `<div class="ls-sets">${depth}${paper}<p class="st-note">前提の単語と語順から、1歩ずつ教えます。はじめて英語を習う生徒・学び直しの生徒向けです。</p></div>`;
+  if (o.deep) return `<div class="ls-sets">${depth}${paper}${seg('印刷する範囲', 'data-ls-step', [[0, '全部'], ...Array.from({ length: window.LESSON.deep.steps(st.lesson, lessonSeed()) }, (_, i) => [i + 1, `${i + 1}回目`])], o.step)}<p class="st-note">前提の単語と語順から、1歩ずつ教えます。はじめて英語を習う生徒・学び直しの生徒向けです。</p></div>`;
   return `<div class="ls-sets">${depth}${paper}${seg('練習量', 'data-ls-level', Object.entries(window.LESSON.levels).map(([k, v]) => [k, v.name]), o.level)}${seg('使う単語', 'data-ls-vocab', [[1, '小学校の語'], [2, '中1まで'], [0, '制限なし']], o.vocab)}
     <div class="ls-set"><span>確認テスト</span><label class="ls-check"><input type="checkbox" data-ls-test="1" ${o.test ? 'checked' : ''}> 最後に2ページ付ける</label></div>
     <details class="ls-parts" ${lessonSet.open ? 'open' : ''}><summary>学習項目 <b>${o.parts.length === parts.length ? `${parts.length}つすべて` : `${parts.length}つのうち${o.parts.length}つ`}</b></summary>${parts.map((p, i) => `<label class="ls-check"><input type="checkbox" data-ls-part="${i}" ${o.parts.includes(i) ? 'checked' : ''} ${o.parts.length === 1 && o.parts.includes(i) ? 'disabled' : ''}> ${i + 1}　${esc(p.h)}</label>`).join('')}</details></div>`;
@@ -766,10 +766,10 @@ function lessonMain() {
   const u = st.lesson && unitById(st.lesson);
   return head('単元の解説・基本練習', 'その単元をはじめて習う生徒のための冊子です。1つ教えるごとに練習が付き、最後に解答が付きます。') +
     `<div class="ls-box"><div class="ls-list">${gradeTabs(st.lessonGrade, 'data-ls-grade', false)}<div class="st-rows st-units">${D.units.filter(x => x.grade === st.lessonGrade && window.LESSON.has(x.id)).map(x => `<button class="st-row ls-row ${x.id === st.lesson ? 'on' : ''}" data-ls-unit="${x.id}" aria-pressed="${x.id === st.lesson}"><span class="st-row-no st-tile g-${x.grade}">${String(x.order).padStart(2, '0')}</span><span class="st-row-text">${esc(x.title)}<small>${window.LESSON.data[x.id].parts.length}つに分けて教えます${window.LESSON.deep.has(x.id) ? '・超基礎あり' : ''}</small></span></button>`).join('')}</div></div>
-    <div class="ls-view" id="ls-view">${u ? `<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">冊子を印刷する</button>${lessonOpt().deep ? '<button class="st-link" data-ls-print="guide">講師用の資料</button>' : '<button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button>'}<button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button>${lessonSet.test || lessonOpt().deep ? '<button class="st-link" data-ls-print="test">確認テストだけ</button>' : ''}${lessonSet.b4 && !window.B4.touch() ? '<button class="st-link" id="ls-b4-pdf">B4のPDFにする</button>' : ''}</div>${lessonSettings()}<p class="st-note" id="ls-info" role="status"></p><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
+    <div class="ls-view" id="ls-view">${u ? `${st.lessonBack && st.mk ? '<button class="st-link" id="ls-back">採点の画面にもどる</button>' : ''}<div class="ls-tools"><b>${esc(unitLabel(u))}</b><button class="st-primary" data-ls-print="all">${lessonOpt().deep && lessonOpt().step ? `${lessonOpt().step}回目だけ印刷する` : '冊子を印刷する'}</button>${lessonOpt().deep ? '<button class="st-link" data-ls-print="guide">講師用の資料</button>' : '<button class="st-link" data-ls-print="teach">解説だけ</button><button class="st-link" data-ls-print="drill">練習だけ</button>'}<button class="st-link" data-ls-print="answers">解答だけ</button><button class="st-link" id="ls-shuffle">別の問題にする</button>${lessonSet.test || lessonOpt().deep ? '<button class="st-link" data-ls-print="test">確認テストだけ</button>' : ''}${lessonSet.b4 && !window.B4.touch() ? '<button class="st-link" id="ls-b4-pdf">B4のPDFにする</button>' : ''}</div>${lessonSettings()}<p class="st-note" id="ls-info" role="status"></p><iframe id="ls-frame" title="冊子の見本"></iframe>` : '<div class="st-blank"><p>単元を選ぶと、ここに冊子が出ます。</p></div>'}</div></div>`;
 }
 function setLessonPrint(part) { const keep = GE.S.paper; GE.S.paper = 'A4'; const m = window.LESSON.markup(st.lesson, lessonSeed(), part, lessonOpt()); GE.setPrint(m.html); GE.S.paper = keep; return m; }
-function lessonOut(part, pdf) { setLessonPrint(part); send(!!lessonSet.b4, pdf, `${unitById(st.lesson).title}${LS_PART[part] || ''}`); }
+function lessonOut(part, pdf) { setLessonPrint(part); const o = lessonOpt(); send(!!lessonSet.b4, pdf, `${unitById(st.lesson).title}${o.deep && o.step && /all|answers/.test(part) ? `_${o.step}回目` : ''}${LS_PART[part] || ''}`); }
 const LS_PART = { all: '_冊子', guide: '_講師用', teach: '_解説', drill: '_練習', answers: '_解答', test: '_確認テスト' };
 function drawLesson() {
   const f = $('#ls-frame'); if (!f) return;
@@ -777,7 +777,8 @@ function drawLesson() {
   r.className = 'p-A4 ls-print'; r.innerHTML = m.html; if (d.scrollingElement) d.scrollingElement.scrollTop = 0;
   const a = r.querySelector('.l-answers'), n = Math.max(1, Math.ceil((a.getBoundingClientRect().height / (96 / 25.4) - 28) / 262));
   const b = m.book, few = b.set.vocab && b.over ? `「${window.LESSON.vocab[b.set.vocab]}」だけでは足りないので、それより難しい語の問題が${b.over}問入っています。` : '';
-  $('#ls-info').textContent = b.deep ? `問題${b.count}問 ／ A4・冊子${m.pages.body}ページ（確認テスト2ページをふくむ）＋解答${n}ページほど ／ 講師用の資料は別に印刷 ／ 冊子番号 ${lessonSeed()}` : `練習${b.count - (b.test ? Object.values(b.test).flat().length : 0)}問 ／ A4・解説${m.pages.teach}ページ＋練習${m.pages.drill}ページ${m.pages.test ? `＋確認テスト${m.pages.test}ページ` : ''}＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}${few ? '\n' + few : ''}`;
+  const g = b.deep && b.steps[lessonOpt().step - 1];
+  $('#ls-info').textContent = g ? `${lessonOpt().step}回目：${g.from === g.to ? g.from : `${g.from}〜${g.to}`}ページ${g.test ? 'と確認テスト' : ''}（${g.h.map(x => x.replace('：この冊子で使う単語', '')).join('／')}）\n問題${b.count}問 ／ A4・表紙をふくめて${m.pages.body}ページ＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}` : b.deep ? `問題${b.count}問 ／ A4・冊子${m.pages.body}ページ（確認テスト2ページをふくむ）＋解答${n}ページほど ／ 講師用の資料は別に印刷 ／ 冊子番号 ${lessonSeed()}` : `練習${b.count - (b.test ? Object.values(b.test).flat().length : 0)}問 ／ A4・解説${m.pages.teach}ページ＋練習${m.pages.drill}ページ${m.pages.test ? `＋確認テスト${m.pages.test}ページ` : ''}＋解答${n}ページほど ／ 冊子番号 ${lessonSeed()}${few ? '\n' + few : ''}`;
   fitFrame(f, 'A4');
 }
 function bindLesson() {
@@ -785,9 +786,11 @@ function bindLesson() {
   m.querySelectorAll('[data-ls-grade]').forEach(b => b.onclick = () => { st.lessonGrade = Number(b.dataset.lsGrade); renderMain(); });
   m.querySelectorAll('[data-ls-unit]').forEach(b => b.onclick = () => { st.lesson = b.dataset.lsUnit; renderMain(); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); });
   m.querySelectorAll('[data-ls-print]').forEach(b => b.onclick = () => lessonOut(b.dataset.lsPrint));
+  $('#ls-back')?.addEventListener('click', () => { st.lessonBack = false; st.view = 'mark'; render(); });
   m.querySelector('#ls-b4-pdf')?.addEventListener('click', () => lessonOut('all', true));
   m.querySelectorAll('[data-ls-b4]').forEach(b => b.onclick = () => lessonChange({ b4: !!b.dataset.lsB4 }));
   m.querySelectorAll('[data-ls-deep]').forEach(b => b.onclick = () => lessonChange({ deep: !!b.dataset.lsDeep }));
+  m.querySelectorAll('[data-ls-step]').forEach(b => b.onclick = () => { st.lessonStep = [st.lesson, Number(b.dataset.lsStep)]; lessonChange({}); });
   m.querySelectorAll('[data-ls-level]').forEach(b => b.onclick = () => lessonChange({ level: b.dataset.lsLevel }));
   m.querySelectorAll('[data-ls-vocab]').forEach(b => b.onclick = () => lessonChange({ vocab: Number(b.dataset.lsVocab) }));
   m.querySelectorAll('[data-ls-test]').forEach(b => b.onchange = () => lessonChange({ test: b.checked }));
@@ -948,6 +951,12 @@ function markLevel(m) {   // 採点したプリントの単元と、いちばん
   const qs = m.items.map(it => Q.get(it.qid)), w = Math.max(...qs.map(GE.wordGrade)), ids = new Set(qs.map(q => q.unit)), units = D.units.filter(u => ids.has(u.id));
   return { wordMax: w > 3 ? 0 : w, level: qs.every(q => q.level === 'basic') ? 'basic' : 'all', units };
 }
+function markLessons(m) {   // まちがえた問題の単元（多い順に3つまで）を、超基礎の冊子でやり直す。土台になる単元も出す
+  const c = new Map(); for (const i of m.wrong) { const u = Q.get(m.items[i].qid).unit; if (window.LESSON.deep.has(u)) c.set(u, (c.get(u) || 0) + 1); }
+  const list = [...c].sort((a, b) => b[1] - a[1]).slice(0, 3); if (!list.length) return '';
+  return `<h2 class="st-mk-h2">解説からやり直す</h2><p class="st-meta">問題を解き直しても直らないときは、その単元の超基礎の冊子で、はじめから教え直します。</p><div class="st-mk-les">${list.map(([u, n]) => { const b = window.LESSON.deep.base[u]; return `<div><button class="st-plain" data-st-mk-lesson="${u}">${esc(unitLabel(unitById(u)))}<small>${n}問まちがい</small></button>${b ? `<button class="st-link" data-st-mk-lesson="${b}">それでもむずかしいとき：${esc(unitLabel(unitById(b)))}</button>` : ''}</div>`; }).join('')}</div>`;
+}
+function openLesson(id) { st.lesson = id; st.lessonGrade = unitById(id).grade; st.lessonStep = null; st.lessonBack = true; st.view = 'lesson'; lessonSet.deep = true; render(); $('#st-main').scrollTop = 0; window.scrollTo(0, 0); lessonChange({}); if (innerWidth <= 900) $('#ls-view').scrollIntoView(); }
 function markResult(m, heads) {
   if (!m.wrong.size) return '<p class="st-note">まちがえた問題を選ぶと、ここに対策するつまずきが出ます。</p>';
   const { list, on, sizes, per } = markPlan(m);
@@ -955,6 +964,7 @@ function markResult(m, heads) {
     <h2 class="st-mk-h2">問題数</h2><div class="st-seg st-mk-per" role="group" aria-label="問題数">${sizes.map(c => `<button class="${c === per ? 'on' : ''}" data-st-mk-per="${c}" aria-pressed="${c === per}">${c * 4}問</button>`).join('')}</div><p class="st-meta">選ぶ → 書きかえる → 書き入れる → 並べる の順に、${per}問ずつ出します。${(v => `単元は採点したプリントと同じ（${esc(v.units.slice(0, 2).map(unitLabel).join('、'))}${v.units.length > 2 ? ` ほか${v.units.length - 2}単元` : ''}）、単語は${v.wordMax ? `「${WORD_MAX.find(x => x[0] === v.wordMax)[1]}」` : 'すべて'}から選びます。`)(markLevel(m))}</p>
     <button class="st-primary st-mk-go" id="st-mk-go" ${on.length ? '' : 'disabled'}>対策プリントを作る</button>
     ${markLink() ? '<button class="st-plain st-mk-share" id="st-mk-share">この採点を別の端末で開く</button>' : ''}
+    ${markLessons(m)}
     <details class="st-mk-list"><summary>まちがえた問題を見る（${m.wrong.size}問）</summary><ul>${[...m.wrong].sort((a, b) => a - b).map(i => `<li><b>${esc(markLabel(heads[i]))}</b><span>${esc(markText(Q.get(m.items[i].qid)))}<small>${esc(GE.tagName(window.MARK.tagOf(m.items[i])))}</small></span></li>`).join('')}</ul></details></section>`;
 }
 function bindMark() {
@@ -972,6 +982,7 @@ function bindMark() {
   $('#st-mk-clear')?.addEventListener('click', () => { m.wrong.clear(); m.off.clear(); m.touched = false; keep(); });
   $('#st-mk-close').onclick = () => { st.mk = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); renderMain(); };
   $('#st-mk-go')?.addEventListener('click', makeFix);
+  box.querySelectorAll('[data-st-mk-lesson]').forEach(b => b.onclick = () => openLesson(b.dataset.stMkLesson));
   $('#st-mk-share')?.addEventListener('click', shareMark);
 }
 async function shareMark() {   // 紙に出す端末（パソコンなど）で続きから開くためのリンク。中身は問題の番号と×の印だけ

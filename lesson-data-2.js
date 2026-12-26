@@ -85,7 +85,7 @@ Object.assign(window.LESSONS, {
   { h: '後ろに 〜ing が来る動詞', t: ['**enjoy・finish・stop** などの動詞は、後ろに「〜すること」を置くとき、to ではなく **〜ing** を使います。', '反対に、want・hope・decide は to しか使えません。'],
     g: [['We', '私たちは'], ['enjoy', '楽しみます'], ['watching', '見ることを'], ['birds', '鳥を'], ['.', '']], ja: '私たちは鳥を見て楽しみます。', tb: [['後ろに来る形', '動詞'], ['〜ing だけ', 'enjoy・finish・stop・give up'], ['to 〜 だけ', 'want・hope・decide'], ['どちらでも', 'like・love・start・begin']], ex: [['He finished drawing a map.', '彼は地図をかき終えました。']],
     w: '× I enjoy to watch TV.', p: 'enjoy・finish・stop の後ろは 〜ing。', r: /\b(enjoy|enjoys|enjoyed|finish|finished|stop|stopped|gave up|like|likes|love|started|began) [a-z]+ing\b/, k: /ing$/ },
-  { h: '前置詞の後ろの 〜ing', t: ['at・for・of・without・before などの前置詞の後ろに動詞を置くときは、必ず **〜ing** にします。'],
+  { h: '前置詞の後ろの 〜ing', t: ['at・for・of・without・before などの前置詞の後ろに動詞を置くときは、**〜ing** にします。'],
     g: [['She', '彼女は'], ['is good at', '得意です'], ['playing', 'ひくことが'], ['the piano', 'ピアノを'], ['.', '']], ja: '彼女はピアノをひくのが得意です。', tb: [['言い方', '意味'], ['be good at 〜ing', '〜するのが得意'], ['be interested in 〜ing', '〜することに興味がある'], ['Thank you for 〜ing', '〜してくれてありがとう'], ['How about 〜ing?', '〜するのはどうですか'], ['without 〜ing', '〜しないで']], ex: [['Thank you for helping me.', '手伝ってくれてありがとう。']],
     p: '前置詞 ＋ 〜ing。', r: /\b(at|for|in|of|about|without|before|after|by|to) [a-z]+ing\b/, k: /^[a-z]+ing$/ } ] },
 
@@ -268,7 +268,7 @@ Object.assign(window.LESSONS, {
     p: 'If I were 〜。was ではなく were。', r: /^(?!.*wish).*\bwere\b/, k: /^(were|would|could|if|[a-z]+)$/i },
   { h: '「〜だったらいいのに」I wish', st: ["I cannot fly.（I wish で始めて）", ["かなわない願いなので、反対のことを言う", "cannot → can"], ["I wish の後ろは過去形にする", "I wish I could fly."]], t: ['かなわない願いを言うときは、**I wish ＋ 主語 ＋ 過去形** を使います。「〜できたらいいのに」なら **could** です。'],
     g: [['I wish', '〜ならいいのに'], ['I', '私が'], ['could fly', '飛ぶことができる'], ['.', '']], ja: '飛べたらいいのに。', tb: [['本当のこと', '願い'], ["I can't fly.", 'I wish I could fly.'], ["I don't have a dog.", 'I wish I had a dog.'], ["I'm not tall.", 'I wish I were tall.']], ex: [['She wishes she could speak Spanish.', '彼女はスペイン語を話せたらいいのにと思っています。']],
-    w: '× I wish I can fly.　wish の後ろの文は、必ず過去形です。', p: 'I wish ＋ 主語 ＋ 過去形 / could。', r: /\bwish(es)?\b/, k: /^(wish|wishes|could|had|were|knew|[a-z]+)$/ } ] },
+    w: '× I wish I can fly.　今かなわない願いなので、wish の後ろは過去形（can なら could）にします。', p: 'I wish ＋ 主語 ＋ 過去形 / could。', r: /\bwish(es)?\b/, k: /^(wish|wishes|could|had|were|knew|[a-z]+)$/ } ] },
 });
 // same：同じ内容を習う単元の説明を借りる（take：使う part の番号。parts：この単元だけで教えること）
 for (const [id, u] of Object.entries(window.LESSONS)) if (u.same) { const b = window.LESSONS[u.same]; u.lead = u.lead || b.lead; u.parts = [...(u.take ? u.take.map(i => b.parts[i]) : b.parts), ...(u.parts || [])]; }

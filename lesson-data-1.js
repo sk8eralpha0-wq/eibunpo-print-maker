@@ -79,7 +79,7 @@ window.LESSONS = {
 'g1-u04': { lead: '「する・食べる・好き」など、動きや気持ちを表す動詞を使おう。', parts: [
   { h: '動きを表す動詞＝一般動詞', t: ['play（する）・eat（食べる）・like（好き）のように、be動詞以外の動詞を**一般動詞**といいます。', '並べ方は「主語 → 動詞 → 何を」です。日本語は「何を」が先ですが、英語は**動詞が先**です。'],
     g: [['I', '私は'], ['play', 'します'], ['tennis', 'テニスを'], ['.', '']], ja: '私はテニスをします。', f: ['主語', '一般動詞', '何を', 'いつ・どこで'], ex: [['You watch TV every day.', 'あなたは毎日テレビを見ます。'], ['I like music.', '私は音楽が好きです。']],
-    w: '× I am play tennis.　一般動詞があるときは、be動詞を入れません。', p: '1つの文に動詞は1つ。be動詞か一般動詞の、どちらか。', r: /^(I|You) (?!do |don't |am |are )[^?]+$/, k: /^(?!on$|in$|at$|the$|a$|every$|after$|to$)[a-z]+$/ },
+    w: '× I am play tennis.　一般動詞があるときは、be動詞を入れません。', p: 'am / are と一般動詞は、いっしょに使わない。どちらか1つ。', r: /^(I|You) (?!do |don't |am |are )[^?]+$/, k: /^(?!on$|in$|at$|the$|a$|every$|after$|to$)[a-z]+$/ },
   { h: '「〜しません」は do not', st: ["I like milk.", ["動詞をさがす", "I like …"], ["動詞の前に do not を入れる", "I do not like milk."]], t: ['一般動詞の否定文は、動詞の前に **do not** を入れます。短くすると **don’t** です。', 'be動詞の文とちがって、not だけを入れるのではありません。'],
     g: [['I', '私は'], ['do not', '（打ち消し）'], ['drink', '飲む'], ['milk', '牛乳を'], ['.', '']], ja: '私は牛乳を飲みません。', f: ['主語', 'do not（don’t）', '一般動詞', '何を'], ex: [["I don't play the piano.", '私はピアノをひきません。'], ['You do not cook lunch.', 'あなたは昼食を作りません。']],
     w: '× I not drink milk.　× I am not drink milk.', p: '一般動詞の前に do not ＝ don’t。', r: /^(I|You) (do not|don't) /, k: /not|n't|^do$/ },
@@ -177,7 +177,7 @@ window.LESSONS = {
     ], r: /\b(me|him|us|them|her)\b(?! [a-z]+)/, k: /^(me|him|us|them|her|you|it)$/ },
   { h: '「〜の」の形', t: ['「私の」「彼らの」のように持ち主を言うときは、**名詞の前**に my・their などを置きます（所有格）。', '人の名前なら、**’s** を付けて Ken’s（ケンの）とします。'],
     tb: [['〜は', '〜の', '〜は', '〜の'], ['I', 'my', 'we', 'our'], ['you', 'your', 'they', 'their'], ['he', 'his', 'it', 'its'], ['she', 'her', 'Ken', "Ken's"]], ex: [['Our city is proud of its history.', '私たちの市は、その歴史をほこりに思っています。'], ["This is Ken's bike.", 'これはケンの自転車です。']],
-    w: 'its（それの）と it’s（＝ it is）は、発音が同じでも別の言葉です。', p: '「〜の」の後ろには、必ず名詞が来る。',
+    w: 'its（それの）と it’s（＝ it is）は、発音が同じでも別の言葉です。', p: 'my・your などの「〜の」は、名詞の前に置く。',
     x: [
       ['I like her songs.', '私は彼女の歌が好きです。', 'her', ['she', 'hers']],
       ['This is our classroom.', 'これは私たちの教室です。', 'our', ['we', 'us']],
@@ -195,7 +195,7 @@ window.LESSONS = {
     w: '× This is mine box.　mine の後ろに名詞は置きません。', p: 'mine ＝ my ＋ 名詞。後ろに名詞なし。', r: /\b(mine|yours|hers|ours|theirs|is his|are his)\b/, k: /^(mine|yours|hers|ours|theirs|his)$/ } ] },
 
 'g1-u10': { lead: '「いつ・どこで・だれが・なぜ・どのように」とたずねよう。', parts: [
-  { h: '疑問詞は文の最初', st: ["You play tennis in the park.（in the park をたずねる）", ["「どこで」なので Where を文の最初に置く", "Where …"], ["後ろは疑問文の順番にする", "Where do you play tennis?"]], t: ['When（いつ）や Where（どこ）のように、たずねるための言葉を**疑問詞**といいます。', '疑問詞は必ず**文の最初**に置きます。その後ろは、これまで習った疑問文と同じ順番です。'],
+  { h: '疑問詞は文の最初', st: ["You play tennis in the park.（in the park をたずねる）", ["「どこで」なので Where を文の最初に置く", "Where …"], ["後ろは疑問文の順番にする", "Where do you play tennis?"]], t: ['When（いつ）や Where（どこ）のように、たずねるための言葉を**疑問詞**といいます。', '疑問詞は、**文の最初**に置きます。その後ろは、これまで習った疑問文と同じ順番です。'],
     g: [['Where', 'どこで'], ['do', '〜か'], ['you', 'あなたは'], ['play tennis', 'テニスをする'], ['?', '']], ja: 'あなたはどこでテニスをしますか。', tb: [['疑問詞', '意味', '疑問詞', '意味'], ['what', '何', 'why', 'なぜ'], ['who', 'だれ', 'how', 'どのように'], ['when', 'いつ', 'which', 'どちら'], ['where', 'どこ', 'whose', 'だれの']], ex: [['When does Ken study English?', 'ケンはいつ英語を勉強しますか。'], ['He studies it after dinner.', '彼は夕食後に勉強します。']],
     p: '疑問詞 ＋ 疑問文の順番。', r: /^(When|Where) /, k: /^(when|where|do|does|is|are)$/i },
   { h: 'What・Who・Whose・Which', t: ['**What ＋ 名詞** で「何の〜」、**Whose ＋ 名詞** で「だれの〜」、**Which ＋ 名詞** で「どの〜」とたずねられます。', '「だれが〜しますか」のように Who が**主語**のときは、do や does を使いません。動詞には s を付けます。'],
@@ -214,7 +214,7 @@ window.LESSONS = {
     w: 'be動詞の文は、原形の **Be** で始めます。最後に please を置くときは、前にコンマ（,）を付けます。', p: '主語なし、動詞の原形で始める。', r: /^(?!Don't|Do not|Let's)/, k: /^[A-Za-z]+$/ },
   { h: '「〜してはいけません」は Don’t', st: ["You run here.", ["You を取って、動詞の原形で始める", "Run here."], ["前に Don’t を付ける", "Don’t run here."]], t: ['命令文の前に **Don’t**（または **Do not**）を付けると、「〜してはいけません」という意味になります。後ろの動詞は原形です。'],
     g: [["Don't", '〜してはいけない'], ['open', '開ける'], ['the window', '窓を'], ['.', '']], ja: '窓を開けてはいけません。', ex: [["Don't climb that tree.", 'あの木に登ってはいけません。'], ["Don't be late.", '遅れてはいけません。']],
-    w: '× Not open the window.　否定の命令文には必ず Don’t が必要です。', p: 'Don’t ＋ 動詞の原形。', r: /^(Don't|Do not) /, k: /^(don't|do not|do)$/i },
+    w: '× Not open the window.　否定の命令文は、Don’t（Do not）で始めます。', p: 'Don’t ＋ 動詞の原形。', r: /^(Don't|Do not) /, k: /^(don't|do not|do)$/i },
   { h: '「〜しましょう」は Let’s', t: ['いっしょにしようとさそうときは、**Let’s ＋ 動詞の原形** を使います。', '答えるときは、Yes, let’s.（はい、そうしましょう）や OK. などと言います。'],
     g: [["Let's", '〜しましょう'], ['wash', '洗う'], ['the car', '車を'], ['.', '']], ja: '車を洗いましょう。', ex: [["Let's play tennis together.", 'いっしょにテニスをしましょう。'], ["Let's go to the park.", '公園に行きましょう。']],
     p: 'Let’s ＋ 動詞の原形。s の付いた動詞は使わない。', r: /^Let's /, k: /^(let's|[a-z]+)$/i } ] },

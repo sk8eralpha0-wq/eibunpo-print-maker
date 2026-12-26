@@ -107,7 +107,7 @@ const compare = c => c ? `<div class="l-cmp">${c.map(([name, e, j, kind]) => `<d
 const finding = f => f.length ? `<div class="l-ex"><h3>見つける</h3><p class="l-how">主語を○で囲み、動詞に下線を引きましょう。</p><ol class="l-q l-two">${f.map(([e], i) => `<li><span class="l-n">(${i + 1})</span><div><p>${en(esc(e))}</p></div></li>`).join('')}</ol></div>` : '';
 
 function markup(unit, seed = 1, part = 'all', opt) {
-  if (setting(unit, opt).deep) return window.LESSON.deep.markup(unit, seed, part);   // 超基礎（lesson-deep.js）
+  if (setting(unit, opt).deep) return window.LESSON.deep.markup(unit, seed, part, opt.step);   // 超基礎（lesson-deep.js）
   const b = choose(unit, seed, opt), r = b.rand, u = b.unit, { set, les } = b, lv = LEVELS[set.level], name = `中${u.grade}　${u.title}`;
   const label = [`冊子番号 ${seed}`, lv.name, VOCAB[set.vocab], set.parts.length < les.parts.length ? `項目 ${set.parts.map(i => i + 1).join('・')}` : ''].filter(Boolean).join('・');
   const page = (body, kind) => `<section class="l-page l-${kind}" data-kind="${kind.split(' ')[0]}">${body}<footer><span>${esc(name)}</span><span>${esc(label)}</span></footer></section>`;
